@@ -7,6 +7,11 @@
   <meta name="description" content="Taruh 6 benda dapur 3D (rice cooker, blender, teko, panci, wajan, talenan) di ruanganmu lewat kamera HP, tanpa QR dan tanpa aplikasi.">
   <title>AR Dapur · 6 benda dapur 3D</title>
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
 </head>
 <body>
@@ -44,6 +49,10 @@
           <span id="arLabel">Taruh di ruanganmu</span>
         </button>
       </model-viewer>
+      <button class="ar-button" id="xrBtn" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 3.5 7.25v9.5L12 21.5l8.5-4.75v-9.5L12 2.5Zm0 2.29 6.2 3.46L12 11.7 5.8 8.25 12 4.79ZM5.5 9.97l5.5 3.07v6.14l-5.5-3.07V9.97Zm7.5 9.21v-6.14l5.5-3.07v6.14L13 19.18Z"/></svg>
+        Taruh semua di ruanganmu
+      </button>
       <p class="stage-hint" id="stageHint">Geser untuk memutar · cubit untuk zoom</p>
     </section>
 
@@ -62,7 +71,7 @@
       <ol>
         <li><span class="num">1</span><div><strong>Pilih “Semua benda” lalu ketuk “Taruh di ruanganmu”</strong><p>Kamera HP terbuka, tanpa QR dan tanpa install aplikasi.</p></div></li>
         <li><span class="num">2</span><div><strong>Arahkan kamera ke lantai</strong><p>Gerakkan HP perlahan sampai lantainya terdeteksi.</p></div></li>
-        <li><span class="num">3</span><div><strong>Keenam benda muncul sekaligus</strong><p>Tersebar di satu ruangan (area sekitar 4,5 × 3,5 m), jarak antar benda sekitar 2 meter, lengkap dengan papan nama. Jalan ke tiap benda untuk melihat dari dekat. Paling pas di ruangan yang cukup lega.</p></div></li>
+        <li><span class="num">3</span><div><strong>Keenam benda muncul sekaligus</strong><p>Tersebar di satu ruangan, jarak antar benda sekitar 2 meter, lengkap dengan papan nama. Di Android, sentuh salah satu benda lalu geser jarimu: hanya benda itu yang pindah, yang lain tetap di tempatnya.</p></div></li>
       </ol>
     </section>
 
@@ -76,6 +85,18 @@
   </main>
 
   <footer>Model 3D dibuat sederhana untuk tugas kuliah.</footer>
+
+  <!-- tampilan di atas kamera saat mode AR "pindah satu-satu" (WebXR) -->
+  <div id="xrOverlay" class="xr-overlay" hidden>
+    <div class="xr-top">
+      <p class="xr-status" id="xrStatus"></p>
+      <button type="button" class="xr-btn" data-ui id="xrExit">Keluar</button>
+    </div>
+    <div class="xr-bottom" id="xrBottom" hidden>
+      <div class="xr-chips" id="xrChips" data-ui></div>
+      <button type="button" class="xr-btn" data-ui id="xrReset">Taruh ulang semua</button>
+    </div>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>

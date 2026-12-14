@@ -307,3 +307,46 @@ footer { padding: 8px 16px calc(24px + env(safe-area-inset-bottom)); text-align:
 @media (prefers-contrast: more) {
   :root { --text-2: #d6d8dc; --hairline: rgba(255, 255, 255, 0.35); }
 }
+
+/* ---------- Mode AR "pindah satu-satu" (WebXR) ---------- */
+.xr-canvas { position: fixed; inset: 0; }
+.xr-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  color: #fff;
+  font: 100%/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+.xr-overlay > * { pointer-events: auto; }
+.xr-top { display: flex; gap: 10px; align-items: flex-start; }
+.xr-status {
+  flex: 1;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(10, 11, 13, 0.6);
+  font-size: 0.9375rem;
+}
+.xr-bottom { display: grid; gap: 10px; }
+.xr-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.xr-chips::-webkit-scrollbar { display: none; }
+.xr-chip, .xr-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(10, 11, 13, 0.62);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.xr-chip { box-shadow: inset 0 0 0 2px var(--c); }
+.xr-chip[aria-pressed="true"] { background: var(--c); color: #1b1d22; }
+.xr-btn:active, .xr-chip:active { transform: scale(0.96); }

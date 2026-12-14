@@ -1,6 +1,8 @@
 // AR Dapur — 6 benda dapur 3D. "Semua benda" menaruh keenamnya sekaligus di lantai,
 // masing-masing di tempatnya sendiri (disebar di satu ruangan, berjarak ±2 m), tanpa QR.
-// iPhone: AR Quick Look (.usdz) · Android: Scene Viewer / WebXR (.glb)
+// Android (WebXR): mode khusus di ar.js, tiap benda bisa digeser sendiri-sendiri.
+// iPhone: AR Quick Look (.usdz) · benda tunggal: Scene Viewer / WebXR (.glb)
+import { xrSupported, startXR } from './ar.js';
 
 const viewer = document.getElementById('viewer');
 const picker = document.getElementById('picker');
@@ -13,13 +15,19 @@ const ALL = {
   desc: 'Rice cooker, blender, teko, panci, wajan, serta talenan & pisau, ditaruh sekaligus di lantai. Masing-masing punya tempat dan papan nama sendiri, tersebar di sudut-sudut ruangan dengan jarak sekitar 2 meter.',
 };
 
+const IOS_NOTE = ' Catatan: di iPhone, AR bawaan Apple menganggap keenamnya satu model, jadi kalau digeser semuanya ikut. Untuk menggeser satu benda di iPhone, pilih bendanya satu per satu.';
+
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let items = [];
 let current = null;
+let spots = {};
+let canXR = false;
 
 async function init() {
   const data = await (await fetch('models/products.json')).json();
   items = [ALL, ...data.items];
+  spots = data.spots;
+  canXR = await xrSupported();
 
   for (const it of items) {
     const b = document.createElement('button');
@@ -61,7 +69,10 @@ function select(id, { instant = false } = {}) {
     viewer.alt = `Model 3D ${it.name}`;
     $('eyebrow').textContent = it === ALL ? 'Semua benda sekaligus' : 'Benda dapur';
     $('name').textContent = it.name;
-    $('desc').textContent = it.desc;
+    $('desc').textContent = it.desc + (it === ALL && !canXR ? IOS_NOTE : '');
+    const useXR = it === ALL && canXR;   // Android: mode AR khusus, benda bisa digeser satu-satu
+    viewer.toggleAttribute('ar', !useXR);
+    $('xrBtn').hidden = !useXR;
     $('arLabel').textContent = it === ALL ? 'Taruh semua di ruanganmu' : 'Taruh di ruanganmu';
     document.title = `${it.name} · AR Dapur`;
     details.classList.remove('is-switching');
@@ -81,7 +92,7 @@ viewer.addEventListener('load', () => {
   viewer.classList.remove('is-switching');
   viewer.querySelector('.progress').classList.add('done');
   const canAR = viewer.canActivateAR;
-  $('openOnPhone').hidden = canAR;
+  $('openOnPhone').hidden = canAR || canXR;
   $('stageHint').textContent = canAR ? 'Geser untuk memutar · cubit untuk zoom' : 'Seret untuk memutar · scroll untuk zoom';
 });
 
@@ -93,6 +104,40 @@ viewer.addEventListener('progress', (e) => {
 
 viewer.addEventListener('ar-status', (e) => {
   if (e.detail.status === 'failed') $('stageHint').textContent = 'AR tidak tersedia di perangkat ini';
+});
+
+// ---------- Mode AR "pindah satu-satu" ----------
+$('xrBtn').addEventListener('click', async () => {
+  const overlay = $('xrOverlay');
+  const chips = $('xrChips');
+  const objs = items.filter((it) => it !== ALL);
+  chips.replaceChildren(...objs.map((it) => {
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = 'xr-chip';
+    c.dataset.id = it.id;
+    c.style.setProperty('--c', it.color);
+    c.textContent = it.name;
+    c.setAttribute('aria-pressed', 'false');
+    c.addEventListener('click', () => ui.onChoose?.(it.id));
+    return c;
+  }));
+  const ui = {
+    status: (t) => { $('xrStatus').textContent = t; },
+    selected: (id) => { for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.id === id)); },
+    placed: () => { $('xrBottom').hidden = false; },
+  };
+  $('xrExit').onclick = () => ui.onExit?.();
+  $('xrReset').onclick = () => { $('xrBottom').hidden = true; ui.onReset?.(); };
+  $('xrBottom').hidden = true;
+  overlay.hidden = false;
+  try {
+    await startXR({ items: objs, spots, overlay, ui });
+  } catch (err) {
+    console.error(err);
+    $('stageHint').textContent = 'Mode AR gagal dibuka di HP ini';
+  }
+  overlay.hidden = true;
 });
 
 init().catch((err) => {
