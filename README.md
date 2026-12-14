@@ -17,7 +17,7 @@ disebar di satu ruangan (area ±4,5 × 3,5 m), jarak antar benda sekitar 2 meter
 
 | HP | Teknologi AR | File |
 |---|---|---|
-| iPhone / iPad | AR Quick Look (bawaan iOS); "semua" bergerak bersama, pilih satu benda untuk digeser sendiri | `models/*.usdz` |
+| iPhone / iPad | Mode kamera + sensor gerak (gyro.js): 6 benda terpisah di sekelilingmu, bisa digeser satu-satu. Satu benda: AR Quick Look | `models/*.glb`, `models/*.usdz` |
 | Android | WebXR khusus (ar.js): 6 benda terpisah, bisa digeser satu-satu | `models/*.glb` |
 | Laptop | Pratinjau 3D (putar & zoom) + QR untuk membuka website di HP | `models/*.glb` |
 

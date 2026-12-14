@@ -1,8 +1,10 @@
 // AR Dapur — 6 benda dapur 3D. "Semua benda" menaruh keenamnya sekaligus di lantai,
 // masing-masing di tempatnya sendiri (disebar di satu ruangan, berjarak ±2 m), tanpa QR.
 // Android (WebXR): mode khusus di ar.js, tiap benda bisa digeser sendiri-sendiri.
-// iPhone: AR Quick Look (.usdz) · benda tunggal: Scene Viewer / WebXR (.glb)
+// iPhone: mode kamera + sensor gerak di gyro.js (tiap benda juga bisa digeser sendiri).
+// Satu benda: AR Quick Look (.usdz) · benda tunggal: Scene Viewer / WebXR (.glb)
 import { xrSupported, startXR } from './ar.js';
+import { gyroSupported, startGyro } from './gyro.js';
 
 const viewer = document.getElementById('viewer');
 const picker = document.getElementById('picker');
@@ -15,19 +17,21 @@ const ALL = {
   desc: 'Rice cooker, blender, teko, panci, wajan, serta talenan & pisau, ditaruh sekaligus di lantai. Masing-masing punya tempat dan papan nama sendiri, tersebar di sudut-sudut ruangan dengan jarak sekitar 2 meter.',
 };
 
-const IOS_NOTE = ' Catatan: di iPhone, AR bawaan Apple menganggap keenamnya satu model, jadi kalau digeser semuanya ikut. Untuk menggeser satu benda di iPhone, pilih bendanya satu per satu.';
+const MOVE_NOTE = ' Sentuh satu benda lalu geser: hanya benda itu yang pindah, yang lain tetap di tempatnya.';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let items = [];
 let current = null;
 let spots = {};
 let canXR = false;
+let canGyro = false;
 
 async function init() {
   const data = await (await fetch('models/products.json')).json();
   items = [ALL, ...data.items];
   spots = data.spots;
   canXR = await xrSupported();
+  canGyro = !canXR && gyroSupported();
 
   for (const it of items) {
     const b = document.createElement('button');
@@ -69,8 +73,8 @@ function select(id, { instant = false } = {}) {
     viewer.alt = `Model 3D ${it.name}`;
     $('eyebrow').textContent = it === ALL ? 'Semua benda sekaligus' : 'Benda dapur';
     $('name').textContent = it.name;
-    $('desc').textContent = it.desc + (it === ALL && !canXR ? IOS_NOTE : '');
-    const useXR = it === ALL && canXR;   // Android: mode AR khusus, benda bisa digeser satu-satu
+    $('desc').textContent = it.desc + (it === ALL && (canXR || canGyro) ? MOVE_NOTE : '');
+    const useXR = it === ALL && (canXR || canGyro);   // mode AR sendiri: benda bisa digeser satu-satu
     viewer.toggleAttribute('ar', !useXR);
     $('xrBtn').hidden = !useXR;
     $('arLabel').textContent = it === ALL ? 'Taruh semua di ruanganmu' : 'Taruh di ruanganmu';
@@ -92,7 +96,7 @@ viewer.addEventListener('load', () => {
   viewer.classList.remove('is-switching');
   viewer.querySelector('.progress').classList.add('done');
   const canAR = viewer.canActivateAR;
-  $('openOnPhone').hidden = canAR || canXR;
+  $('openOnPhone').hidden = canAR || canXR || canGyro;
   $('stageHint').textContent = canAR ? 'Geser untuk memutar · cubit untuk zoom' : 'Seret untuk memutar · scroll untuk zoom';
 });
 
@@ -132,10 +136,12 @@ $('xrBtn').addEventListener('click', async () => {
   $('xrBottom').hidden = true;
   overlay.hidden = false;
   try {
-    await startXR({ items: objs, spots, overlay, ui });
+    if (canXR) await startXR({ items: objs, spots, overlay, ui });
+    else await startGyro({ items: objs, overlay, ui });
   } catch (err) {
     console.error(err);
-    $('stageHint').textContent = 'Mode AR gagal dibuka di HP ini';
+    $('stageHint').textContent = 'Mode AR gagal dibuka';
+    alert('Mode AR gagal dibuka: ' + (err?.message || err) + '\n\nPastikan izin kamera dan sensor gerak (Motion & Orientation) diizinkan, lalu coba lagi.');
   }
   overlay.hidden = true;
 });
