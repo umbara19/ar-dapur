@@ -1,6 +1,31 @@
 {
   "scale": 1.5,
-  "gap": 0.85,
+  "spots": {
+    "rice-cooker": [
+      -2.1,
+      -1.6
+    ],
+    "blender": [
+      0.2,
+      -2
+    ],
+    "teko": [
+      2.3,
+      -1.1
+    ],
+    "panci": [
+      -2.3,
+      0.6
+    ],
+    "wajan": [
+      -0.2,
+      0.2
+    ],
+    "talenan": [
+      1.9,
+      1.1
+    ]
+  },
   "items": [
     {
       "id": "rice-cooker",

@@ -16,14 +16,24 @@
 <script type="module">
 // Membuat 6 benda dapur dari bentuk dasar three.js, lalu mengekspor:
 //  - models/<id>.glb      satu benda (dengan alas + papan nama)
-//  - models/semua.glb     keenam benda sekaligus, disusun 2 baris x 3 kolom berjarak ~85 cm
+//  - models/semua.glb     keenam benda sekaligus, disebar di satu ruangan, berjarak 1,7–2,4 m
 //  - img/thumb-<id>.png   thumbnail untuk daftar di halaman
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 const log = (t) => (document.getElementById('log').textContent += t + '\n');
 const SCALE = 1.5;     // benda dibuat 1,5x ukuran asli supaya jelas terlihat di lantai
-const GAP = 0.85;      // jarak antar pusat benda di mode "semua" (meter)
+// Posisi tiap benda di mode "semua" (meter, x = kanan, z = ke arah penonton).
+// Disebar tidak beraturan seperti di satu ruangan ±4,5 x 3,5 m; jarak antar benda 1,7–2,4 m.
+const SPOTS = {
+  'rice-cooker': [-2.1, -1.6],
+  'blender': [0.2, -2.0],
+  'teko': [2.3, -1.1],
+  'panci': [-2.3, 0.6],
+  'wajan': [-0.2, 0.2],
+  'talenan': [1.9, 1.1],
+};
+const VIEW = [0, 3];   // titik berdiri penonton: setiap benda + papan namanya menghadap ke sini
 const SEG = 48;
 
 const mat = (color, { metal = 0, rough = 0.5, opacity = 1 } = {}) => new THREE.MeshStandardMaterial({
@@ -231,16 +241,17 @@ async function run() {
   for (const [i, item] of ITEMS.entries()) {
     await save(`models/${item.id}.glb`, await glb(station(item)));
     await thumb(station(item), `img/thumb-${item.id}.png`);
-    // 2 baris x 3 kolom: benda tinggi di belakang, benda pendek di depan
     const s = station(item);
-    s.position.set(((i % 3) - 1) * GAP, 0, (Math.floor(i / 3) - 0.5) * GAP);
+    const [x, z] = SPOTS[item.id];
+    s.position.set(x, 0, z);
+    s.rotation.y = Math.atan2(VIEW[0] - x, VIEW[1] - z);
     all.add(s);
     out.push({ id: item.id, name: item.name, desc: item.desc, color: item.color,
       model: `models/${item.id}.glb`, usdz: `models/${item.id}.usdz` });
   }
   await save('models/semua.glb', await glb(all));
   await thumb(all, 'img/thumb-semua.png');
-  await save('models/products.json', JSON.stringify({ scale: SCALE, gap: GAP, items: out }, null, 2));
+  await save('models/products.json', JSON.stringify({ scale: SCALE, spots: SPOTS, items: out }, null, 2));
   window.buildDone = true;
 }
 

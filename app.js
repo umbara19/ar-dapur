@@ -1,5 +1,5 @@
 // AR Dapur — 6 benda dapur 3D. "Semua benda" menaruh keenamnya sekaligus di lantai,
-// masing-masing di tempatnya sendiri (2 baris x 3 kolom, ~85 cm), tanpa QR.
+// masing-masing di tempatnya sendiri (disebar di satu ruangan, berjarak ±2 m), tanpa QR.
 // iPhone: AR Quick Look (.usdz) · Android: Scene Viewer / WebXR (.glb)
 
 const viewer = document.getElementById('viewer');
@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const ALL = {
   id: 'semua', name: '6 Benda Dapur', color: '#ffb86b',
   model: 'models/semua.glb', usdz: 'models/semua.usdz',
-  desc: 'Rice cooker, blender, teko, panci, wajan, serta talenan & pisau, ditaruh sekaligus di lantai. Masing-masing punya tempat dan papan nama sendiri, berjarak sekitar 85 cm.',
+  desc: 'Rice cooker, blender, teko, panci, wajan, serta talenan & pisau, ditaruh sekaligus di lantai. Masing-masing punya tempat dan papan nama sendiri, tersebar di sudut-sudut ruangan dengan jarak sekitar 2 meter.',
 };
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;

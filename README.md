@@ -1,8 +1,8 @@
 # AR Dapur · 6 benda dapur 3D
 
 Taruh **6 benda dapur 3D** di lantai ruanganmu lewat kamera HP. **Tanpa QR, tanpa install aplikasi.**
-Pilih **"Semua benda"** supaya keenamnya muncul sekaligus. Tiap benda punya tempat sendiri:
-2 baris x 3 kolom, jarak antar benda sekitar 85 cm, masing-masing dengan alas warna dan papan nama.
+Pilih **"Semua benda"** supaya keenamnya muncul sekaligus. Tiap benda punya tempat sendiri,
+disebar di satu ruangan (area ±4,5 × 3,5 m), jarak antar benda sekitar 2 meter, masing-masing dengan alas warna dan papan nama.
 
 **Website:** https://umbara19.github.io/ar-dapur/
 
