@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Bangun model 3D dapur → GLB</title>
+  <style>body{font-family:system-ui;background:#111;color:#eee;padding:24px} pre{white-space:pre-wrap}</style>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+<h1>Model 3D benda dapur → models/*.glb + img/thumb-*.png</h1>
+<pre id="log"></pre>
+<script type="module">
+// Membuat 6 benda dapur dari bentuk dasar three.js, lalu mengekspor:
+//  - models/<id>.glb      satu benda (dengan alas + papan nama)
+//  - models/semua.glb     keenam benda sekaligus, disusun 2 baris x 3 kolom berjarak ~85 cm
+//  - img/thumb-<id>.png   thumbnail untuk daftar di halaman
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const log = (t) => (document.getElementById('log').textContent += t + '\n');
+const SCALE = 1.5;     // benda dibuat 1,5x ukuran asli supaya jelas terlihat di lantai
+const GAP = 0.85;      // jarak antar pusat benda di mode "semua" (meter)
+const SEG = 48;
+
+const mat = (color, { metal = 0, rough = 0.5, opacity = 1 } = {}) => new THREE.MeshStandardMaterial({
+  color, metalness: metal, roughness: rough,
+  transparent: opacity < 1, opacity, side: THREE.DoubleSide, depthWrite: opacity >= 1,
+});
+const mesh = (geo, m, name) => { const o = new THREE.Mesh(geo, m); if (name) o.name = name; return o; };
+const lathe = (pts, m, name) => mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), SEG), m, name);
+const at = (o, x = 0, y = 0, z = 0) => (o.position.set(x, y, z), o);
+
+// ---------- 6 benda (satuan meter, alas di y=0, menghadap +z) ----------
+function panci() {
+  const g = new THREE.Group();
+  const red = mat('#d9412e', { rough: 0.35 });
+  const black = mat('#222', { rough: 0.6 });
+  g.add(lathe([[0, 0], [0.105, 0], [0.11, 0.006], [0.11, 0.12], [0.114, 0.125], [0.104, 0.125], [0.104, 0.01], [0, 0.01]], red, 'Badan'));
+  g.add(lathe([[0, 0.124], [0.116, 0.124], [0.116, 0.129], [0.085, 0.142], [0.035, 0.151], [0, 0.152]], red, 'Tutup'));
+  g.add(at(mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.022, 24), black, 'Pegangan Tutup'), 0, 0.162, 0));
+  for (const s of [-1, 1]) g.add(at(mesh(new THREE.BoxGeometry(0.05, 0.014, 0.035), black, 'Pegangan'), s * 0.13, 0.105, 0));
+  return g;
+}
+
+function wajan() {
+  const g = new THREE.Group();
+  const dark = mat('#2b2c31', { metal: 0.3, rough: 0.45 });
+  const wood = mat('#8a5a33', { rough: 0.7 });
+  const pan = new THREE.Group();
+  pan.add(lathe([[0, 0], [0.09, 0], [0.135, 0.048], [0.14, 0.052], [0.132, 0.052], [0.087, 0.007], [0, 0.007]], dark, 'Wajan'));
+  const handle = mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.19, 20), wood, 'Gagang');
+  handle.rotation.z = Math.PI / 2 - 0.18;
+  pan.add(at(handle, 0.225, 0.062, 0));
+  // telur ceplok di dalam wajan supaya langsung kebayang
+  const white = mesh(new THREE.CylinderGeometry(0.055, 0.058, 0.008, 32), mat('#fbfbf5', { rough: 0.6 }), 'Putih Telur');
+  white.scale.set(1, 1, 0.82);
+  pan.add(at(white, -0.01, 0.011, 0.005));
+  const yolk = mesh(new THREE.SphereGeometry(0.022, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat('#ffb400', { rough: 0.3 }), 'Kuning Telur');
+  pan.add(at(yolk, -0.004, 0.014, 0.008));
+  pan.position.x = -0.06;   // geser agar wajan + gagang berada di tengah alas
+  g.add(pan);
+  return g;
+}
+
+function teko() {
+  const g = new THREE.Group();
+  const steel = mat('#c9ced6', { metal: 0.6, rough: 0.25 });
+  const black = mat('#1f1f1f', { rough: 0.5 });
+  g.add(lathe([[0, 0], [0.085, 0], [0.095, 0.03], [0.095, 0.1], [0.075, 0.15], [0.045, 0.168], [0, 0.17]], steel, 'Badan Teko'));
+  const spout = mesh(new THREE.CylinderGeometry(0.011, 0.022, 0.13, 20, 1, true), steel, 'Corong');
+  spout.rotation.z = -0.8;
+  g.add(at(spout, 0.125, 0.11, 0));
+  const handle = mesh(new THREE.TorusGeometry(0.07, 0.011, 12, 32, Math.PI), black, 'Pegangan');
+  g.add(at(handle, 0, 0.155, 0));
+  g.add(at(mesh(new THREE.SphereGeometry(0.016, 16, 12), black, 'Tombol Tutup'), 0, 0.172, 0));
+  return g;
+}
+
+function riceCooker() {
+  const g = new THREE.Group();
+  const white = mat('#f5f2ea', { rough: 0.4 });
+  const grey = mat('#d4d6da', { rough: 0.35 });
+  const dark = mat('#34363b', { rough: 0.5 });
+  g.add(lathe([[0, 0], [0.12, 0], [0.13, 0.02], [0.13, 0.14], [0.12, 0.162], [0, 0.162]], white, 'Badan Rice Cooker'));
+  g.add(lathe([[0, 0.16], [0.124, 0.16], [0.112, 0.19], [0.07, 0.208], [0, 0.212]], grey, 'Tutup'));
+  const panel = mesh(new THREE.BoxGeometry(0.09, 0.055, 0.012), dark, 'Panel');
+  g.add(at(panel, 0, 0.085, 0.128));
+  const btn = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 20), mat('#ff8a1f', { rough: 0.3 }), 'Tombol Masak');
+  btn.rotation.x = Math.PI / 2;
+  g.add(at(btn, -0.018, 0.085, 0.136));
+  const led = mesh(new THREE.SphereGeometry(0.006, 12, 8), new THREE.MeshStandardMaterial({ color: '#3cff6a', emissive: '#22dd55', emissiveIntensity: 1 }), 'Lampu');
+  g.add(at(led, 0.022, 0.092, 0.135));
+  const handle = mesh(new THREE.TorusGeometry(0.035, 0.008, 10, 24, Math.PI), dark, 'Pegangan');
+  handle.rotation.y = Math.PI / 2;
+  g.add(at(handle, 0, 0.205, 0));
+  return g;
+}
+
+function talenan() {
+  const g = new THREE.Group();
+  const wood = mat('#c98b52', { rough: 0.75 });
+  const board = mesh(new THREE.BoxGeometry(0.36, 0.022, 0.24), wood, 'Talenan');
+  g.add(at(board, 0, 0.011, 0));
+  // pisau: bilah (shape diekstrusi) + gagang
+  const s = new THREE.Shape();
+  s.moveTo(0, 0); s.lineTo(0, 0.036); s.lineTo(0.19, 0.036); s.quadraticCurveTo(0.17, 0.004, 0.13, 0); s.lineTo(0, 0);
+  const blade = mesh(new THREE.ExtrudeGeometry(s, { depth: 0.003, bevelEnabled: false }), mat('#d8dde3', { metal: 0.6, rough: 0.2 }), 'Bilah Pisau');
+  blade.rotation.x = -Math.PI / 2;
+  const knife = new THREE.Group();
+  knife.add(at(blade, 0, 0, 0));
+  knife.add(at(mesh(new THREE.BoxGeometry(0.1, 0.016, 0.026), mat('#1d1d1d', { rough: 0.6 }), 'Gagang Pisau'), -0.05, 0.008, -0.018));
+  knife.rotation.y = 0.35;
+  g.add(at(knife, -0.06, 0.023, 0.07));
+  // tomat + irisan tomat
+  const red = mat('#e0332b', { rough: 0.35 });
+  g.add(at(mesh(new THREE.SphereGeometry(0.034, 24, 16), red, 'Tomat'), 0.11, 0.055, -0.05));
+  g.add(at(mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.012, 8), mat('#3a8a2e'), 'Tangkai'), 0.11, 0.092, -0.05));
+  for (let i = 0; i < 3; i++) {
+    const slice = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.007, 24), red, 'Irisan Tomat');
+    g.add(at(slice, 0.03 + i * 0.045, 0.026, -0.07 + (i % 2) * 0.012));
+  }
+  return g;
+}
+
+function blender() {
+  const g = new THREE.Group();
+  const dark = mat('#2d2f33', { rough: 0.45 });
+  g.add(at(mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.1, 32), dark, 'Mesin'), 0, 0.05, 0));
+  const dial = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 24), mat('#c9ced6', { metal: 0.6, rough: 0.25 }), 'Tombol Putar');
+  dial.rotation.x = Math.PI / 2;
+  g.add(at(dial, 0, 0.05, 0.085));
+  g.add(lathe([[0, 0.1], [0.05, 0.1], [0.066, 0.2], [0, 0.2]], mat('#ff9a2e', { rough: 0.4 }), 'Jus Jeruk'));
+  g.add(lathe([[0, 0.098], [0.056, 0.098], [0.082, 0.31], [0.076, 0.31], [0.051, 0.104], [0, 0.104]], mat('#bfe6ff', { rough: 0.05, opacity: 0.35 }), 'Gelas Blender'));
+  g.add(at(mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.02, 32), dark, 'Tutup'), 0, 0.32, 0));
+  g.add(at(mesh(new THREE.BoxGeometry(0.018, 0.13, 0.03), dark, 'Pegangan'), 0.09, 0.21, 0));
+  return g;
+}
+
+const ITEMS = [
+  { id: 'rice-cooker', name: 'Rice Cooker', color: '#7cc4ff', build: riceCooker,
+    desc: 'Alat menanak nasi otomatis. Tekan tombolnya, nasi matang lalu tetap hangat.' },
+  { id: 'blender', name: 'Blender', color: '#ffb86b', build: blender,
+    desc: 'Menghaluskan buah dan bumbu, atau membuat jus, dengan pisau yang berputar cepat.' },
+  { id: 'teko', name: 'Teko', color: '#b9a7ff', build: teko,
+    desc: 'Untuk merebus air minum, membuat teh, atau kopi.' },
+  { id: 'panci', name: 'Panci', color: '#ff8f80', build: panci,
+    desc: 'Untuk merebus dan memasak sup, sayur, atau mi.' },
+  { id: 'wajan', name: 'Wajan', color: '#9ee39a', build: wajan,
+    desc: 'Untuk menggoreng dan menumis, misalnya telur ceplok atau nasi goreng.' },
+  { id: 'talenan', name: 'Talenan & Pisau', color: '#ffd76b', build: talenan,
+    desc: 'Alas untuk memotong sayur, buah, dan daging memakai pisau.' },
+];
+
+// papan nama: tulisan di kanvas → tekstur
+function label(text, color) {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff';
+  x.beginPath(); x.roundRect(8, 8, 1008, 240, 60); x.fill();
+  x.fillStyle = color;
+  x.fillRect(8, 200, 1008, 48);
+  x.fillStyle = '#1b1d22';
+  x.font = 'bold 120px system-ui, Segoe UI, Arial';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text.toUpperCase(), 512, 110, 940);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Group();
+  sign.name = 'Papan Nama';
+  const front = mesh(new THREE.PlaneGeometry(0.28, 0.07), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }), 'Tulisan');
+  const back = mesh(new THREE.PlaneGeometry(0.28, 0.07), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }), 'Belakang');
+  back.rotation.y = Math.PI;
+  back.position.z = -0.001;
+  sign.add(front, back);
+  sign.rotation.x = -0.45;   // agak miring ke belakang supaya terbaca dari atas
+  return sign;
+}
+
+function station(item) {
+  const root = new THREE.Group();
+  root.name = item.name;
+  const pad = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.008, 64), mat(item.color, { rough: 0.8 }), 'Alas');
+  root.add(at(pad, 0, 0.004, 0));
+  const obj = item.build();
+  obj.position.y = 0.008;
+  root.add(obj);
+  root.add(at(label(item.name, item.color), 0, 0.05, 0.225));
+  root.scale.setScalar(SCALE);
+  return root;
+}
+
+const exporter = new GLTFExporter();
+async function save(path, body) {
+  const res = await fetch(`/save?path=${path}`, { method: 'POST', body });
+  log(await res.text());
+}
+const glb = (obj) => exporter.parseAsync(obj, { binary: true });
+
+// thumbnail: render langsung dengan latar transparan
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(512, 512);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+async function thumb(obj, path) {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#ffffff', '#555566', 2.2));
+  const sun = new THREE.DirectionalLight('#ffffff', 2.2);
+  sun.position.set(1, 2, 1.5);
+  scene.add(sun, obj);
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3()).length();
+  const center = box.getCenter(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 50);
+  cam.position.copy(center).add(new THREE.Vector3(0.55, 0.6, 1).normalize().multiplyScalar(size * 1.65));
+  cam.lookAt(center);
+  renderer.render(scene, cam);
+  const blob = await new Promise((r) => renderer.domElement.toBlob(r, 'image/png'));
+  scene.remove(obj);
+  await save(path, blob);
+}
+
+async function run() {
+  const all = new THREE.Group();
+  all.name = 'Dapur';
+  const out = [];
+  for (const [i, item] of ITEMS.entries()) {
+    await save(`models/${item.id}.glb`, await glb(station(item)));
+    await thumb(station(item), `img/thumb-${item.id}.png`);
+    // 2 baris x 3 kolom: benda tinggi di belakang, benda pendek di depan
+    const s = station(item);
+    s.position.set(((i % 3) - 1) * GAP, 0, (Math.floor(i / 3) - 0.5) * GAP);
+    all.add(s);
+    out.push({ id: item.id, name: item.name, desc: item.desc, color: item.color,
+      model: `models/${item.id}.glb`, usdz: `models/${item.id}.usdz` });
+  }
+  await save('models/semua.glb', await glb(all));
+  await thumb(all, 'img/thumb-semua.png');
+  await save('models/products.json', JSON.stringify({ scale: SCALE, gap: GAP, items: out }, null, 2));
+  window.buildDone = true;
+}
+
+run().catch((e) => { log('ERROR ' + e.stack); window.buildError = String(e); });
+</script>
+</body>
+</html>

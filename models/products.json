@@ -1,0 +1,54 @@
+{
+  "scale": 1.5,
+  "gap": 0.85,
+  "items": [
+    {
+      "id": "rice-cooker",
+      "name": "Rice Cooker",
+      "desc": "Alat menanak nasi otomatis. Tekan tombolnya, nasi matang lalu tetap hangat.",
+      "color": "#7cc4ff",
+      "model": "models/rice-cooker.glb",
+      "usdz": "models/rice-cooker.usdz"
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "desc": "Menghaluskan buah dan bumbu, atau membuat jus, dengan pisau yang berputar cepat.",
+      "color": "#ffb86b",
+      "model": "models/blender.glb",
+      "usdz": "models/blender.usdz"
+    },
+    {
+      "id": "teko",
+      "name": "Teko",
+      "desc": "Untuk merebus air minum, membuat teh, atau kopi.",
+      "color": "#b9a7ff",
+      "model": "models/teko.glb",
+      "usdz": "models/teko.usdz"
+    },
+    {
+      "id": "panci",
+      "name": "Panci",
+      "desc": "Untuk merebus dan memasak sup, sayur, atau mi.",
+      "color": "#ff8f80",
+      "model": "models/panci.glb",
+      "usdz": "models/panci.usdz"
+    },
+    {
+      "id": "wajan",
+      "name": "Wajan",
+      "desc": "Untuk menggoreng dan menumis, misalnya telur ceplok atau nasi goreng.",
+      "color": "#9ee39a",
+      "model": "models/wajan.glb",
+      "usdz": "models/wajan.usdz"
+    },
+    {
+      "id": "talenan",
+      "name": "Talenan & Pisau",
+      "desc": "Alas untuk memotong sayur, buah, dan daging memakai pisau.",
+      "color": "#ffd76b",
+      "model": "models/talenan.glb",
+      "usdz": "models/talenan.usdz"
+    }
+  ]
+}
