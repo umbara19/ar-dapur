@@ -358,3 +358,5 @@ html.cam-mode, html.cam-mode body { overflow: hidden; height: 100%; }
 .xr-overlay { z-index: 1002; }
 
 footer a { color: var(--text-2, #b8bbc2); text-decoration: underline; text-underline-offset: 3px; }
+.xr-btn[hidden] { display: none; }
+#xrSensor { background: var(--accent, #ffb86b); color: #1b1d22; }

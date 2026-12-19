@@ -222,7 +222,7 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   function onOrient(e) {
     if (e.alpha == null) return;
     gotSensor = true;
-    if (warned) { warned = false; picker.choose(picker.selected, idle); }   // sensor baru aktif: hapus peringatan
+    if (warned) { warned = false; showSensorBtn(false); picker.choose(picker.selected, idle); }   // sensor baru aktif: hapus peringatan
     const D = THREE.MathUtils.degToRad;
     euler.set(D(e.beta), D(e.alpha), -D(e.gamma), 'YXZ');
     const q = new THREE.Quaternion().setFromEuler(euler).multiply(q1).multiply(q0.setFromAxisAngle(zee, -screenAngle()));
@@ -282,7 +282,17 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   };
   ui.placed();
   picker.choose(null, idle);
-  const warn = () => { if (!gotSensor) { warned = true; ui.status(SWIPE_HINT); } };
+  const warn = () => { if (!gotSensor) { warned = true; ui.status(SWIPE_HINT); showSensorBtn(true); } };
+  // tombol "Aktifkan gerak HP": minta izin sensor lagi dari ketukan baru
+  const askSensor = async () => {
+    let r = 'granted';
+    try { if (typeof DeviceOrientationEvent.requestPermission === 'function') r = await DeviceOrientationEvent.requestPermission(); }
+    catch { r = 'denied'; }
+    if (r !== 'granted') { ui.status('Safari masih menolak sensor gerak untuk situs ini. Buka Pengaturan → Safari → Lanjutan → Data Situs Web, cari “github.io” lalu hapus. Setelah itu tutup Safari, buka link lagi, dan ketuk “Izinkan” saat ditanya Gerakan & Orientasi.'); return; }
+    ui.status('Izin diberikan. Gerakkan HP-mu…');
+    setTimeout(() => { if (!gotSensor) ui.status('Safari masih menolak sensor gerak untuk situs ini. Buka Pengaturan → Safari → Lanjutan → Data Situs Web, cari “github.io” lalu hapus. Setelah itu tutup Safari, buka link lagi, dan ketuk “Izinkan” saat ditanya Gerakan & Orientasi.'); }, 2500);
+  };
+  const showSensorBtn = (show) => ui.sensor?.(show, askSensor);
   if (permission !== 'granted') warn();
   else setTimeout(warn, 2500);
 
@@ -290,6 +300,7 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   return new Promise((resolve) => {
     ui.onExit = () => {
       running = false;
+      showSensorBtn(false);
       window.removeEventListener('deviceorientation', onOrient);
       window.removeEventListener('resize', onResize);
       stream.getTracks().forEach((t) => t.stop());

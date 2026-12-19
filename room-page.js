@@ -1,6 +1,6 @@
 // Halaman ruangan (/ruangan/ dan /dapur-garasi/): pratinjau 3D + tombol kamera AR.
 // Data ruangan dibaca dari models/scene-<id>.json (dibuat oleh tools/build-rooms.html).
-import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219b';
+import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219c';
 
 const BASE = '../';
 const body = document.body;
@@ -108,6 +108,17 @@ $('xrBtn').addEventListener('click', async () => {
     status: (t) => { $('xrStatus').textContent = t; },
     selected: (id) => { for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.id === id)); },
     placed: () => { $('xrBottom').hidden = false; },
+    sensor: (show, onTap) => {
+      let b = $('xrSensor');
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button'; b.className = 'xr-btn'; b.id = 'xrSensor'; b.dataset.ui = '';
+        b.textContent = 'Aktifkan gerak HP';
+        $('xrExit').before(b);
+      }
+      b.hidden = !show;
+      b.onclick = onTap;
+    },
   };
   window.roomUI = ui;    // untuk pengecekan saat tes
   $('xrExit').onclick = () => ui.onExit?.();

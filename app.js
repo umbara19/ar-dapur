@@ -3,8 +3,8 @@
 // Android (WebXR): mode khusus di ar.js, tiap benda bisa digeser sendiri-sendiri.
 // iPhone: mode kamera + sensor gerak di gyro.js (tiap benda juga bisa digeser sendiri).
 // Satu benda: AR Quick Look (.usdz) · benda tunggal: Scene Viewer / WebXR (.glb)
-import { xrSupported, startXR } from './ar.js?v=20261219b';
-import { gyroSupported, startGyro } from './gyro.js?v=20261219b';
+import { xrSupported, startXR } from './ar.js?v=20261219c';
+import { gyroSupported, startGyro } from './gyro.js?v=20261219c';
 
 const viewer = document.getElementById('viewer');
 const picker = document.getElementById('picker');
@@ -130,6 +130,17 @@ $('xrBtn').addEventListener('click', async () => {
     status: (t) => { $('xrStatus').textContent = t; },
     selected: (id) => { for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.id === id)); },
     placed: () => { $('xrBottom').hidden = false; },
+    sensor: (show, onTap) => {
+      let b = $('xrSensor');
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button'; b.className = 'xr-btn'; b.id = 'xrSensor'; b.dataset.ui = '';
+        b.textContent = 'Aktifkan gerak HP';
+        $('xrExit').before(b);
+      }
+      b.hidden = !show;
+      b.onclick = onTap;
+    },
   };
   $('xrExit').onclick = () => ui.onExit?.();
   $('xrReset').onclick = () => { $('xrBottom').hidden = true; ui.onReset?.(); };
