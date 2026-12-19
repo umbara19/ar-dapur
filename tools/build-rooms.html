@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Bangun ruangan 3D (dapur + garasi) → GLB</title>
+  <style>body{font-family:system-ui;background:#111;color:#eee;padding:24px} pre{white-space:pre-wrap}</style>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+<h1>Ruangan 3D → models/room/*.glb + models/scene-*.json</h1>
+<pre id="log"></pre>
+<script type="module">
+// Membuat 2 tata ruang seukuran asli (satuan meter, penonton berdiri di titik 0,0, "depan" = -z):
+//  - scene-ruangan      : ruang dapur (3 dinding, lantai keramik, kitchen set, kulkas, meja makan) + 6 benda dapur
+//  - scene-dapur-garasi : ruang dapur di depan + garasi di belakang (4 benda baru: motor, sepeda, kotak perkakas, tangga)
+// File yang disimpan:
+//  models/room/shell-<scene>.glb    ruangan saja (benda dimuat terpisah supaya bisa digeser satu-satu)
+//  models/room/preview-<scene>.glb  ruangan + semua benda (untuk pratinjau 3D di halaman)
+//  models/room/<id>.glb             tiap benda tanpa alas/papan nama
+//  img/room/thumb-<id>.png          thumbnail tiap benda, img/room/thumb-<scene>.png
+//  models/scene-<scene>.json        posisi benda, permukaan (meja/kabinet) dan batas ruangan
+// Dinding memakai sisi depan saja (menghadap ke dalam), jadi dari luar ruangan terlihat seperti rumah boneka.
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const log = (t) => (document.getElementById('log').textContent += t + '\n');
+const H = 2.6;                 // tinggi dinding
+const KX = 3;                  // dinding samping di x = ±3
+const KZ = -3.3;               // dinding depan dapur
+const GZ = 4.2;                // dinding belakang garasi
+const KITCHEN_SCALE = 1.3;     // benda dapur sedikit diperbesar supaya jelas dari tengah ruangan
+
+const mat = (color, { metal = 0, rough = 0.6, opacity = 1, emissive, side = THREE.FrontSide, map } = {}) =>
+  new THREE.MeshStandardMaterial({
+    color, metalness: metal, roughness: rough, map, side,
+    transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
+    ...(emissive ? { emissive, emissiveIntensity: 1 } : {}),
+  });
+const dmat = (color, o = {}) => mat(color, { ...o, side: THREE.DoubleSide });
+const mesh = (geo, m, name) => { const o = new THREE.Mesh(geo, m); if (name) o.name = name; return o; };
+const at = (o, x = 0, y = 0, z = 0) => (o.position.set(x, y, z), o);
+const box = (w, h, d, m, name) => mesh(new THREE.BoxGeometry(w, h, d), m, name);
+// kotak dengan alas di y0
+const block = (x0, x1, y0, y1, z0, z1, m, name) =>
+  at(box(x1 - x0, y1 - y0, z1 - z0, m, name), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+function tube(a, b, r, m, name) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const v = new THREE.Vector3().subVectors(B, A);
+  const o = mesh(new THREE.CylinderGeometry(r, r, v.length(), 12), m, name);
+  o.position.copy(A).add(B).multiplyScalar(0.5);
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+  return o;
+}
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+// bidang datar yang menghadap ke arah tertentu ('up', '+z', '-z', '+x', '-x')
+function panel(w, h, m, face, name) {
+  const o = mesh(new THREE.PlaneGeometry(w, h), m, name);
+  if (face === 'up') o.rotation.x = -Math.PI / 2;
+  if (face === '+x') o.rotation.y = Math.PI / 2;
+  if (face === '-x') o.rotation.y = -Math.PI / 2;
+  if (face === '-z') o.rotation.y = Math.PI;
+  return o;
+}
+function signTex(text, bg, fg) {
+  return canvasTex(1024, 300, (x, w, h) => {
+    x.fillStyle = bg; x.beginPath(); x.roundRect(6, 6, w - 12, h - 12, 46); x.fill();
+    x.strokeStyle = fg; x.lineWidth = 10; x.beginPath(); x.roundRect(26, 26, w - 52, h - 52, 32); x.stroke();
+    x.fillStyle = fg; x.font = 'bold 170px system-ui, Segoe UI, Arial';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(text, w / 2, h / 2 + 8, w - 120);
+  });
+}
+
+// ================= RUANG DAPUR =================
+function kitchen(zEnd) {
+  const g = new THREE.Group();
+  g.name = 'Ruang Dapur';
+  const len = zEnd - KZ;
+  // lantai keramik krem 40 cm
+  const tile = 0.4;
+  const floorTex = canvasTex(Math.round((2 * KX) / tile) * 64, Math.round(len / tile) * 64, (x, w, h) => {
+    for (let i = 0; i * 64 < w; i++) for (let j = 0; j * 64 < h; j++) {
+      x.fillStyle = (i + j) % 2 ? '#efe6d6' : '#f8f3ea';
+      x.fillRect(i * 64, j * 64, 64, 64);
+    }
+    x.strokeStyle = '#cdbfa8'; x.lineWidth = 2;
+    for (let i = 0; i * 64 <= w; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, h); x.stroke(); }
+    for (let j = 0; j * 64 <= h; j++) { x.beginPath(); x.moveTo(0, j * 64); x.lineTo(w, j * 64); x.stroke(); }
+  });
+  g.add(at(panel(2 * KX, len, mat('#ffffff', { map: floorTex, rough: 0.45 }), 'up', 'Lantai Dapur'), 0, 0, (KZ + zEnd) / 2));
+
+  // dinding cat krem + keramik dinding (backsplash) di belakang kitchen set
+  const wall = mat('#f3e3c3', { rough: 0.9 });
+  g.add(at(panel(2 * KX, H, wall, '+z', 'Dinding Depan'), 0, H / 2, KZ));
+  g.add(at(panel(len, H, wall, '+x', 'Dinding Kiri'), -KX, H / 2, (KZ + zEnd) / 2));
+  g.add(at(panel(len, H, wall, '-x', 'Dinding Kanan'), KX, H / 2, (KZ + zEnd) / 2));
+  const splashTex = canvasTex(1024, 128, (x, w, h) => {
+    x.fillStyle = '#e9f3f4'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = '#a9c4c8'; x.lineWidth = 3;
+    for (let i = 0; i <= w; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
+    for (let j = 0; j <= h; j += 32) { x.beginPath(); x.moveTo(0, j); x.lineTo(w, j); x.stroke(); }
+  });
+  g.add(at(panel(4.1, 0.6, mat('#ffffff', { map: splashTex, rough: 0.3 }), '+z', 'Keramik Dinding'), -0.85, 1.2, KZ + 0.005));
+  const plint = mat('#b99a70', { rough: 0.8 });
+  g.add(block(-KX, KX, 0, 0.08, KZ, KZ + 0.015, plint, 'Plint'));
+  g.add(block(-KX, -KX + 0.015, 0, 0.08, KZ, zEnd, plint, 'Plint'));
+  g.add(block(KX - 0.015, KX, 0, 0.08, KZ, zEnd, plint, 'Plint'));
+
+  // kitchen set bawah: x -2.9..1.2, kedalaman 60 cm, tinggi 90 cm
+  const cab = mat('#7a9e8e', { rough: 0.55 });
+  const top = mat('#3b3f46', { rough: 0.3, metal: 0.1 });
+  const handle = mat('#d9dde2', { metal: 0.8, rough: 0.25 });
+  g.add(block(-2.9, 1.2, 0, 0.08, KZ, KZ + 0.55, mat('#2c3034'), 'Kaki Kabinet'));
+  g.add(block(-2.9, 1.2, 0.08, 0.86, KZ, KZ + 0.58, cab, 'Kabinet Bawah'));
+  g.add(block(-2.92, 1.22, 0.86, 0.9, KZ, KZ + 0.62, top, 'Meja Dapur'));
+  for (let x = -2.9; x < 1.19; x += 0.585) {
+    g.add(block(x + 0.01, x + 0.575, 0.11, 0.83, KZ + 0.58, KZ + 0.6, mat('#86ab9a', { rough: 0.5 }), 'Pintu Kabinet'));
+    g.add(block(x + 0.24, x + 0.34, 0.76, 0.78, KZ + 0.6, KZ + 0.625, handle, 'Gagang'));
+  }
+  // bak cuci + keran di x = -1
+  g.add(block(-1.27, -0.73, 0.9, 0.903, KZ + 0.1, KZ + 0.52, mat('#c4cad1', { metal: 0.8, rough: 0.2 }), 'Bak Cuci'));
+  g.add(block(-1.22, -0.78, 0.903, 0.906, KZ + 0.14, KZ + 0.48, mat('#5d646c', { metal: 0.6, rough: 0.3 }), 'Lubang Bak'));
+  g.add(tube([-1, 0.9, KZ + 0.06], [-1, 1.15, KZ + 0.06], 0.014, handle, 'Keran'));
+  g.add(tube([-1, 1.15, KZ + 0.06], [-1, 1.13, KZ + 0.24], 0.012, handle, 'Keran'));
+  // kompor tanam 2 tungku
+  g.add(block(0.08, 1.0, 0.9, 0.91, KZ + 0.1, KZ + 0.54, mat('#111214', { rough: 0.15, metal: 0.2 }), 'Kompor'));
+  for (const bx of [0.28, 0.7]) {
+    const ring = mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 32), mat('#444', { metal: 0.6, rough: 0.4 }), 'Tungku');
+    ring.rotation.x = -Math.PI / 2;
+    g.add(at(ring, bx, 0.912, KZ + 0.32));
+  }
+  for (const bx of [0.2, 0.36, 0.62, 0.78]) {
+    const knob = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 16), handle, 'Tombol Kompor');
+    knob.rotation.x = Math.PI / 2;
+    g.add(at(knob, bx, 0.8, KZ + 0.61));
+  }
+  // kabinet atas (kiri & kanan jendela) + jendela di atas bak cuci
+  const upper = mat('#e8e2d3', { rough: 0.5 });
+  for (const [x0, x1] of [[-2.9, -1.65], [-0.35, 1.2]]) {
+    g.add(block(x0, x1, 1.55, 2.2, KZ, KZ + 0.35, upper, 'Kabinet Atas'));
+    for (let x = x0; x < x1 - 0.1; x += (x1 - x0) / Math.round((x1 - x0) / 0.6)) {
+      g.add(block(x + 0.18, x + 0.26, 1.6, 1.62, KZ + 0.35, KZ + 0.375, handle, 'Gagang'));
+    }
+  }
+  const sky = canvasTex(256, 256, (x, w, h) => {
+    const gr = x.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#7cc3ff'); gr.addColorStop(1, '#d9f0ff');
+    x.fillStyle = gr; x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(255,255,255,.85)';
+    x.beginPath(); x.ellipse(80, 90, 50, 18, 0, 0, Math.PI * 2); x.ellipse(170, 150, 40, 14, 0, 0, Math.PI * 2); x.fill();
+  });
+  g.add(at(panel(1.1, 0.9, new THREE.MeshBasicMaterial({ map: sky }), '+z', 'Jendela'), -1, 1.55, KZ + 0.01));
+  const frame = mat('#ffffff', { rough: 0.4 });
+  g.add(block(-1.6, -0.4, 1.06, 1.1, KZ, KZ + 0.06, frame, 'Kusen'));
+  g.add(block(-1.6, -0.4, 2.0, 2.04, KZ, KZ + 0.06, frame, 'Kusen'));
+  g.add(block(-1.6, -1.56, 1.06, 2.04, KZ, KZ + 0.06, frame, 'Kusen'));
+  g.add(block(-0.44, -0.4, 1.06, 2.04, KZ, KZ + 0.06, frame, 'Kusen'));
+  g.add(block(-1.02, -0.98, 1.06, 2.04, KZ, KZ + 0.05, frame, 'Kusen'));
+  // papan nama ruangan
+  g.add(at(panel(1.15, 0.34, mat('#ffffff', { map: signTex('DAPUR', '#ffb86b', '#2a1a08'), rough: 0.6 }), '+z', 'Papan DAPUR'), -1, 2.37, KZ + 0.01));
+
+  // kulkas 2 pintu di pojok kanan depan
+  const fr = mat('#dfe3e8', { metal: 0.35, rough: 0.3 });
+  g.add(block(1.45, 2.2, 0, 1.85, KZ, KZ + 0.68, fr, 'Kulkas'));
+  g.add(block(1.46, 2.19, 1.2, 1.205, KZ + 0.68, KZ + 0.685, mat('#9aa1a9'), 'Garis Kulkas'));
+  g.add(block(1.55, 1.57, 1.32, 1.7, KZ + 0.68, KZ + 0.72, handle, 'Gagang Kulkas'));
+  g.add(block(1.55, 1.57, 0.75, 1.12, KZ + 0.68, KZ + 0.72, handle, 'Gagang Kulkas'));
+
+  // meja samping kanan (tempat rice cooker & blender)
+  g.add(block(2.42, 3.0, 0.08, 0.86, -2.2, -0.4, cab, 'Kabinet Samping'));
+  g.add(block(2.45, 3.0, 0, 0.08, -2.2, -0.4, mat('#2c3034'), 'Kaki Kabinet'));
+  g.add(block(2.38, 3.0, 0.86, 0.9, -2.22, -0.38, top, 'Meja Samping'));
+  for (const z of [-2.2, -1.6, -1.0]) {
+    g.add(block(2.40, 2.42, 0.11, 0.83, z + 0.01, z + 0.59, mat('#86ab9a', { rough: 0.5 }), 'Pintu Kabinet'));
+    g.add(block(2.375, 2.4, 0.76, 0.78, z + 0.25, z + 0.35, handle, 'Gagang'));
+  }
+  // rak dinding kanan + piring
+  g.add(block(2.75, 3.0, 1.45, 1.48, -2.0, -0.6, mat('#a77b4f'), 'Rak'));
+  for (let i = 0; i < 4; i++) {
+    const plate = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 24), mat('#fbfbfb', { rough: 0.3 }), 'Piring');
+    plate.rotation.z = Math.PI / 2 - 0.15;
+    g.add(at(plate, 2.86, 1.58, -1.75 + i * 0.03));
+  }
+  for (let i = 0; i < 3; i++) {
+    g.add(at(mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.1, 16), mat(['#ef6b5b', '#5bb5ef', '#f2c94c'][i]), 'Gelas'), 2.86, 1.53, -1.1 + i * 0.13));
+  }
+
+  // meja makan + 2 kursi di kiri
+  const wood = mat('#a2703f', { rough: 0.6 });
+  g.add(block(-2.3, -1.1, 0.72, 0.75, -1.3, -0.5, wood, 'Meja Makan'));
+  for (const [lx, lz] of [[-2.25, -1.25], [-1.15, -1.25], [-2.25, -0.55], [-1.15, -0.55]]) {
+    g.add(block(lx - 0.025, lx + 0.025, 0, 0.72, lz - 0.025, lz + 0.025, wood, 'Kaki Meja'));
+  }
+  for (const s of [-1, 1]) {
+    const c = new THREE.Group();
+    c.name = 'Kursi';
+    c.add(block(-0.21, 0.21, 0.44, 0.47, -0.21, 0.21, wood));
+    for (const [lx, lz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) c.add(block(lx - 0.02, lx + 0.02, 0, 0.44, lz - 0.02, lz + 0.02, wood));
+    c.add(block(-0.21, 0.21, 0.47, 0.9, 0.17, 0.2, wood));
+    c.rotation.y = s > 0 ? 0 : Math.PI;
+    g.add(at(c, -1.7, 0, -0.9 + s * 0.62));
+  }
+  // lampu gantung di atas meja makan
+  g.add(tube([-1.7, H, -0.9], [-1.7, 1.95, -0.9], 0.006, mat('#222'), 'Kabel Lampu'));
+  g.add(at(mesh(new THREE.ConeGeometry(0.18, 0.16, 32, 1, true), dmat('#2f3338'), 'Kap Lampu'), -1.7, 1.88, -0.9));
+  g.add(at(mesh(new THREE.SphereGeometry(0.05, 16, 12), mat('#fff6d8', { emissive: '#ffe9a8' }), 'Bohlam'), -1.7, 1.82, -0.9));
+  return g;
+}
+const KITCHEN_SURFACES = [
+  { name: 'Meja Dapur', x0: -2.9, x1: 1.2, z0: KZ, z1: KZ + 0.62, y: 0.9 },
+  { name: 'Meja Samping', x0: 2.38, x1: 3.0, z0: -2.22, z1: -0.38, y: 0.9 },
+  { name: 'Meja Makan', x0: -2.3, x1: -1.1, z0: -1.3, z1: -0.5, y: 0.75 },
+];
+const KITCHEN_SPOTS = {
+  'talenan': [-2.2, 0.9, -2.98],
+  'panci': [0.28, 0.91, -2.98],
+  'wajan': [0.78, 0.91, -2.98],
+  'teko': [-1.7, 0.75, -0.9],
+  'rice-cooker': [2.7, 0.9, -1.75],
+  'blender': [2.7, 0.9, -0.9],
+};
+
+// ================= GARASI =================
+function garage() {
+  const g = new THREE.Group();
+  g.name = 'Garasi';
+  const len = GZ;
+  const concrete = canvasTex(768, 1024, (x, w, h) => {
+    x.fillStyle = '#9a9c9f'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) {
+      const v = 130 + Math.random() * 50;
+      x.fillStyle = `rgba(${v},${v},${v + 3},.35)`;
+      x.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+    x.strokeStyle = '#7f8286'; x.lineWidth = 3;          // nat beton
+    for (let j = 1; j < 4; j++) { x.beginPath(); x.moveTo(0, j * h / 4); x.lineTo(w, j * h / 4); x.stroke(); }
+    x.beginPath(); x.moveTo(w / 2, 0); x.lineTo(w / 2, h); x.stroke();
+    x.fillStyle = 'rgba(40,40,40,.25)';                    // noda oli
+    x.beginPath(); x.ellipse(w * 0.3, h * 0.6, 50, 30, 0.4, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#f2c94c';                               // garis kuning parkir
+    x.fillRect(w * 0.08, h * 0.2, 10, h * 0.75);
+    x.fillRect(w * 0.9, h * 0.2, 10, h * 0.75);
+  });
+  g.add(at(panel(2 * KX, len, mat('#ffffff', { map: concrete, rough: 0.85 }), 'up', 'Lantai Garasi'), 0, 0, len / 2));
+  const wall = mat('#c9d0d6', { rough: 0.9 });
+  g.add(at(panel(2 * KX, H, wall, '-z', 'Dinding Belakang'), 0, H / 2, GZ));
+  g.add(at(panel(len, H, wall, '+x', 'Dinding Kiri'), -KX, H / 2, len / 2));
+  g.add(at(panel(len, H, wall, '-x', 'Dinding Kanan'), KX, H / 2, len / 2));
+  // garis pembatas dapur–garasi di lantai
+  g.add(block(-KX, KX, 0, 0.012, -0.04, 0.04, mat('#6b5a45'), 'Batas Ruangan'));
+  // pintu garasi (rolling door)
+  const roll = canvasTex(512, 512, (x, w, h) => {
+    for (let j = 0; j < h; j += 16) {
+      const gr = x.createLinearGradient(0, j, 0, j + 16);
+      gr.addColorStop(0, '#d7dbe0'); gr.addColorStop(0.5, '#aeb4bb'); gr.addColorStop(1, '#8f959c');
+      x.fillStyle = gr; x.fillRect(0, j, w, 16);
+    }
+  });
+  g.add(at(panel(3.4, 2.25, mat('#ffffff', { map: roll, metal: 0.4, rough: 0.45 }), '-z', 'Pintu Garasi'), 0, 1.125, GZ - 0.01));
+  const fr = mat('#5f666d', { metal: 0.3, rough: 0.5 });
+  g.add(block(-1.8, -1.7, 0, 2.35, GZ - 0.08, GZ, fr, 'Kusen Pintu'));
+  g.add(block(1.7, 1.8, 0, 2.35, GZ - 0.08, GZ, fr, 'Kusen Pintu'));
+  g.add(block(-1.8, 1.8, 2.25, 2.35, GZ - 0.08, GZ, fr, 'Kusen Pintu'));
+  g.add(block(-0.25, 0.25, 0.06, 0.1, GZ - 0.04, GZ - 0.01, mat('#333'), 'Pegangan Pintu'));
+  g.add(at(panel(1.2, 0.34, mat('#ffffff', { map: signTex('GARASI', '#7cc4ff', '#0b2338'), rough: 0.6 }), '-z', 'Papan GARASI'), 0, 2.47, GZ - 0.01));
+  // meja kerja + papan perkakas di dinding kanan
+  const wood = mat('#b5864f', { rough: 0.7 });
+  const steel = mat('#5a6168', { metal: 0.5, rough: 0.4 });
+  g.add(block(2.35, 3.0, 0.86, 0.9, 1.0, 2.6, wood, 'Meja Kerja'));
+  for (const [lx, lz] of [[2.4, 1.05], [2.95, 1.05], [2.4, 2.55], [2.95, 2.55]]) g.add(block(lx - 0.03, lx + 0.03, 0, 0.86, lz - 0.03, lz + 0.03, steel, 'Kaki Meja'));
+  g.add(block(2.4, 2.98, 0.22, 0.25, 1.05, 2.55, wood, 'Rak Bawah'));
+  const peg = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#c99a62'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#7b5a35';
+    for (let i = 12; i < w; i += 24) for (let j = 12; j < h; j += 24) { x.beginPath(); x.arc(i, j, 3, 0, Math.PI * 2); x.fill(); }
+  });
+  g.add(at(panel(1.5, 0.8, mat('#ffffff', { map: peg }), '-x', 'Papan Perkakas'), KX - 0.01, 1.45, 1.8));
+  const red = mat('#d63a2f', { rough: 0.4 });
+  const dark = mat('#2a2d31', { rough: 0.5 });
+  g.add(tube([2.97, 1.6, 1.3], [2.97, 1.2, 1.3], 0.012, dark, 'Obeng'));
+  g.add(tube([2.97, 1.6, 1.5], [2.97, 1.25, 1.5], 0.014, red, 'Obeng'));
+  g.add(tube([2.97, 1.65, 2.0], [2.97, 1.25, 2.1], 0.01, steel, 'Kunci'));
+  const coil = mesh(new THREE.TorusGeometry(0.12, 0.012, 8, 32), mat('#3a7d3a'), 'Gulungan Kabel');
+  coil.rotation.y = Math.PI / 2;
+  g.add(at(coil, 2.96, 1.5, 2.4));
+  // rak besi kiri berisi kardus & cat
+  for (const y of [0.05, 0.75, 1.45]) g.add(block(-3.0, -2.6, y, y + 0.03, 2.4, 3.8, steel, 'Rak Besi'));
+  for (const z of [2.42, 3.78]) for (const x of [-2.98, -2.62]) g.add(block(x - 0.02, x + 0.02, 0, 1.6, z - 0.02, z + 0.02, steel, 'Tiang Rak'));
+  g.add(block(-2.95, -2.65, 0.78, 1.1, 2.5, 2.95, mat('#c49a6c', { rough: 0.9 }), 'Kardus'));
+  g.add(block(-2.95, -2.67, 0.78, 1.0, 3.05, 3.5, mat('#b98d5f', { rough: 0.9 }), 'Kardus'));
+  for (let i = 0; i < 3; i++) g.add(at(mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.2, 20), mat(['#3d7be0', '#e0a33d', '#ffffff'][i], { metal: 0.3, rough: 0.4 }), 'Kaleng Cat'), -2.8, 1.58, 2.6 + i * 0.25));
+  // lampu neon gantung
+  g.add(block(-0.6, 0.6, 2.45, 2.5, 2.0, 2.12, mat('#ffffff', { emissive: '#f4fbff' }), 'Lampu Neon'));
+  return g;
+}
+const GARAGE_SURFACES = [{ name: 'Meja Kerja', x0: 2.35, x1: 3.0, z0: 1.0, z1: 2.6, y: 0.9 }];
+const GARAGE_SPOTS = {
+  'motor': [-1.25, 0, 2.55],
+  'sepeda': [1.0, 0, 3.45],
+  'kotak-perkakas': [2.68, 0.9, 1.55],
+  'tangga': [-2.35, 0, 1.0],
+};
+
+// ================= 4 BENDA GARASI (ukuran asli) =================
+function wheel(r, tr, rimColor) {
+  const w = new THREE.Group();
+  w.add(mesh(new THREE.TorusGeometry(r, tr, 14, 48), mat('#1c1c1e', { rough: 0.85 }), 'Ban'));
+  const hub = mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, tr * 1.6, 32), mat(rimColor, { metal: 0.7, rough: 0.3 }), 'Velg');
+  hub.rotation.x = Math.PI / 2;
+  w.add(hub);
+  return w;
+}
+function motor() {
+  const g = new THREE.Group();
+  const red = mat('#d8342b', { rough: 0.3, metal: 0.1 });
+  const dark = mat('#26282c', { rough: 0.55 });
+  const chrome = mat('#cfd4da', { metal: 0.9, rough: 0.2 });
+  for (const x of [-0.62, 0.62]) g.add(at(wheel(0.2, 0.065, '#b9bec4'), x, 0.265, 0));
+  g.add(block(-0.2, 0.32, 0.27, 0.33, -0.17, 0.17, dark, 'Pijakan Kaki'));
+  g.add(block(-0.95, -0.15, 0.36, 0.7, -0.16, 0.16, red, 'Bodi Belakang'));
+  g.add(block(-0.9, -0.2, 0.7, 0.8, -0.15, 0.15, dark, 'Jok'));
+  g.add(block(-1.0, -0.94, 0.5, 0.62, -0.1, 0.1, mat('#ff2a2a', { emissive: '#aa0000' }), 'Lampu Belakang'));
+  const shield = block(-0.06, 0.06, 0.3, 0.92, -0.19, 0.19, red, 'Tameng Depan');
+  shield.position.x = 0.36;
+  shield.rotation.z = -0.28;
+  g.add(shield);
+  g.add(block(0.5, 0.78, 0.47, 0.52, -0.07, 0.07, red, 'Spakbor'));
+  g.add(tube([0.47, 0.98, 0.06], [0.62, 0.265, 0.06], 0.02, chrome, 'Garpu'));
+  g.add(tube([0.47, 0.98, -0.06], [0.62, 0.265, -0.06], 0.02, chrome, 'Garpu'));
+  g.add(block(0.36, 0.58, 0.92, 1.06, -0.17, 0.17, red, 'Kepala Motor'));
+  g.add(tube([0.44, 1.04, -0.34], [0.44, 1.04, 0.34], 0.014, dark, 'Setang'));
+  for (const s of [-1, 1]) {
+    g.add(tube([0.44, 1.04, s * 0.26], [0.44, 1.04, s * 0.36], 0.022, dark, 'Handgrip'));
+    g.add(tube([0.44, 1.04, s * 0.22], [0.4, 1.2, s * 0.26], 0.007, chrome, 'Tangkai Spion'));
+    const mirror = mesh(new THREE.SphereGeometry(0.045, 16, 10), chrome, 'Spion');
+    mirror.scale.set(0.4, 0.7, 1);
+    g.add(at(mirror, 0.4, 1.22, s * 0.27));
+  }
+  const lamp = mesh(new THREE.SphereGeometry(0.06, 20, 14), mat('#fffbe6', { emissive: '#fff2b0' }), 'Lampu Depan');
+  lamp.scale.set(0.5, 1, 1.3);
+  g.add(at(lamp, 0.59, 0.99, 0));
+  g.add(tube([-0.3, 0.25, 0.2], [-0.85, 0.32, 0.2], 0.04, chrome, 'Knalpot'));
+  g.add(tube([-0.05, 0.3, 0.17], [-0.12, 0.02, 0.32], 0.012, dark, 'Standar'));
+  return g;
+}
+function sepeda() {
+  const g = new THREE.Group();
+  const blue = mat('#2f7de1', { rough: 0.35, metal: 0.2 });
+  const dark = mat('#1d1f22', { rough: 0.6 });
+  const chrome = mat('#cfd4da', { metal: 0.9, rough: 0.2 });
+  for (const x of [-0.52, 0.52]) {
+    const w = new THREE.Group();
+    w.add(mesh(new THREE.TorusGeometry(0.33, 0.022, 10, 56), mat('#1c1c1e', { rough: 0.85 }), 'Ban'));
+    w.add(mesh(new THREE.TorusGeometry(0.305, 0.008, 6, 56), chrome, 'Velg'));
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      w.add(tube([0, 0, 0], [Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0], 0.0025, chrome, 'Jari-jari'));
+    }
+    const hub = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.08, 16), chrome, 'As Roda');
+    hub.rotation.x = Math.PI / 2;
+    w.add(hub);
+    g.add(at(w, x, 0.355, 0));
+  }
+  const R = [-0.52, 0.355], B = [-0.02, 0.32], S = [-0.16, 0.82], Ht = [0.36, 0.84], Hb = [0.4, 0.7], F = [0.52, 0.355];
+  g.add(tube([...B, 0], [...S, 0], 0.017, blue, 'Rangka'));
+  g.add(tube([...S, 0], [...Ht, 0], 0.017, blue, 'Rangka'));
+  g.add(tube([...B, 0], [...Hb, 0], 0.02, blue, 'Rangka'));
+  g.add(tube([...Ht, 0], [...Hb, 0], 0.02, blue, 'Rangka'));
+  for (const z of [-0.04, 0.04]) {
+    g.add(tube([...R, z], [...B, 0], 0.011, blue, 'Rangka'));
+    g.add(tube([...R, z], [...S, 0], 0.011, blue, 'Rangka'));
+    g.add(tube([...Hb, 0], [...F, z], 0.012, blue, 'Garpu'));
+  }
+  g.add(tube([...S, 0], [-0.19, 0.92, 0], 0.012, chrome, 'Tiang Sadel'));
+  const seat = mesh(new THREE.SphereGeometry(0.1, 16, 10), dark, 'Sadel');
+  seat.scale.set(1.3, 0.3, 0.55);
+  g.add(at(seat, -0.2, 0.94, 0));
+  g.add(tube([...Ht, 0], [0.33, 0.98, 0], 0.013, chrome, 'Stem'));
+  g.add(tube([0.33, 0.98, -0.28], [0.33, 0.98, 0.28], 0.011, chrome, 'Setang'));
+  for (const s of [-1, 1]) g.add(tube([0.33, 0.98, s * 0.2], [0.33, 0.98, s * 0.3], 0.016, dark, 'Handgrip'));
+  const ring = mesh(new THREE.TorusGeometry(0.09, 0.008, 8, 32), chrome, 'Gir');
+  g.add(at(ring, ...B, 0.05));
+  g.add(tube([...B, 0.06], [0.06, 0.18, 0.06], 0.009, chrome, 'Engkol'));
+  g.add(tube([...B, -0.06], [-0.1, 0.46, -0.06], 0.009, chrome, 'Engkol'));
+  g.add(block(0.02, 0.1, 0.165, 0.19, 0.06, 0.14, dark, 'Pedal'));
+  g.add(block(-0.14, -0.06, 0.45, 0.475, -0.14, -0.06, dark, 'Pedal'));
+  g.add(tube([-0.02, 0.32, 0.03], [-0.52, 0.355, 0.03], 0.004, dark, 'Rantai'));
+  const bell = mesh(new THREE.SphereGeometry(0.025, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#f2c94c', { metal: 0.6, rough: 0.3 }), 'Bel');
+  g.add(at(bell, 0.33, 0.995, 0.15));
+  g.add(tube([0.02, 0.33, 0.04], [0.1, 0.02, 0.18], 0.008, dark, 'Standar'));
+  return g;
+}
+function kotakPerkakas() {
+  const g = new THREE.Group();
+  const red = mat('#d63a2f', { rough: 0.35, metal: 0.15 });
+  const darkRed = mat('#a82a22', { rough: 0.4 });
+  const steel = mat('#c9ced6', { metal: 0.8, rough: 0.25 });
+  g.add(block(-0.23, 0.23, 0, 0.2, -0.11, 0.11, red, 'Kotak Perkakas'));
+  g.add(block(-0.235, 0.235, 0.2, 0.24, -0.115, 0.115, darkRed, 'Tutup'));
+  for (const x of [-0.12, 0.12]) g.add(block(x - 0.02, x + 0.02, 0.17, 0.22, 0.11, 0.125, steel, 'Kunci Tutup'));
+  g.add(block(-0.12, 0.12, 0.29, 0.31, -0.015, 0.015, mat('#222'), 'Pegangan'));
+  for (const x of [-0.11, 0.11]) g.add(block(x - 0.012, x + 0.012, 0.24, 0.3, -0.012, 0.012, mat('#222'), 'Pegangan'));
+  // palu + kunci inggris di sebelahnya
+  const wood = mat('#b5864f', { rough: 0.6 });
+  g.add(tube([-0.18, 0.015, 0.2], [0.1, 0.015, 0.2], 0.013, wood, 'Gagang Palu'));
+  g.add(block(0.08, 0.13, 0, 0.04, 0.14, 0.26, mat('#3a3d42', { metal: 0.6, rough: 0.3 }), 'Kepala Palu'));
+  g.add(block(-0.2, 0.0, 0, 0.01, -0.21, -0.18, steel, 'Kunci Inggris'));
+  const jaw = mesh(new THREE.TorusGeometry(0.025, 0.01, 6, 16, Math.PI * 1.4), steel, 'Kunci Inggris');
+  jaw.rotation.x = -Math.PI / 2;
+  g.add(at(jaw, 0.025, 0.006, -0.195));
+  return g;
+}
+function tangga() {
+  const g = new THREE.Group();
+  const alu = mat('#c3c9d0', { metal: 0.7, rough: 0.3 });
+  const orange = mat('#f08a24', { rough: 0.5 });
+  const top = 1.5, foot = 0.42;
+  for (const x of [-0.24, 0.24]) {
+    g.add(tube([x, 0, foot], [x * 0.85, top, 0.04], 0.018, alu, 'Rel Depan'));
+    g.add(tube([x, 0, -foot], [x * 0.85, top, -0.04], 0.016, alu, 'Rel Belakang'));
+    g.add(at(box(0.05, 0.03, 0.05, mat('#222')), x, 0.015, foot));
+    g.add(at(box(0.05, 0.03, 0.05, mat('#222')), x, 0.015, -foot));
+  }
+  for (const y of [0.32, 0.64, 0.96, 1.25]) {
+    const z = foot - (y / top) * (foot - 0.04);
+    const half = 0.24 - (y / top) * 0.036;
+    g.add(at(box(half * 2, 0.025, 0.1, alu, 'Anak Tangga'), 0, y, z - 0.02));
+    g.add(at(box(half * 2, 0.012, 0.03, mat('#555'), 'Anak Tangga'), 0, y + 0.018, z - 0.02));
+  }
+  g.add(at(box(0.44, 0.05, 0.16, orange, 'Puncak Tangga'), 0, top + 0.02, 0));
+  for (const s of [-1, 1]) g.add(tube([s * 0.22, 0.75, 0.22], [s * 0.22, 0.75, -0.22], 0.006, alu, 'Pengaman'));
+  return g;
+}
+
+const KITCHEN_ITEMS = [
+  { id: 'rice-cooker', name: 'Rice Cooker', color: '#7cc4ff', room: 'Dapur', desc: 'Alat menanak nasi otomatis. Tekan tombolnya, nasi matang lalu tetap hangat.' },
+  { id: 'blender', name: 'Blender', color: '#ffb86b', room: 'Dapur', desc: 'Menghaluskan buah dan bumbu, atau membuat jus, dengan pisau yang berputar cepat.' },
+  { id: 'teko', name: 'Teko', color: '#b9a7ff', room: 'Dapur', desc: 'Untuk merebus air minum, membuat teh, atau kopi.' },
+  { id: 'panci', name: 'Panci', color: '#ff8f80', room: 'Dapur', desc: 'Untuk merebus dan memasak sup, sayur, atau mi.' },
+  { id: 'wajan', name: 'Wajan', color: '#9ee39a', room: 'Dapur', desc: 'Untuk menggoreng dan menumis, misalnya telur ceplok atau nasi goreng.' },
+  { id: 'talenan', name: 'Talenan & Pisau', color: '#ffd76b', room: 'Dapur', desc: 'Alas untuk memotong sayur, buah, dan daging memakai pisau.' },
+];
+const GARAGE_ITEMS = [
+  { id: 'motor', name: 'Motor', color: '#ff7a6b', room: 'Garasi', build: motor, desc: 'Sepeda motor matic untuk bepergian sehari-hari. Diparkir di garasi supaya aman dari hujan.' },
+  { id: 'sepeda', name: 'Sepeda', color: '#6bb6ff', room: 'Garasi', build: sepeda, desc: 'Sepeda kayuh untuk olahraga atau jalan-jalan dekat rumah.' },
+  { id: 'kotak-perkakas', name: 'Kotak Perkakas', color: '#ffcf5c', room: 'Garasi', build: kotakPerkakas, desc: 'Tempat menyimpan alat perbaikan seperti palu, obeng, dan kunci inggris.' },
+  { id: 'tangga', name: 'Tangga Lipat', color: '#c6a2ff', room: 'Garasi', build: tangga, desc: 'Tangga aluminium yang bisa dilipat, untuk mengganti lampu atau mengambil barang di tempat tinggi.' },
+];
+
+const exporter = new GLTFExporter();
+const glb = (obj) => exporter.parseAsync(obj, { binary: true });
+async function save(path, body) {
+  const res = await fetch(`/save?path=${path}`, { method: 'POST', body });
+  log(await res.text());
+}
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(512, 512);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+async function thumb(obj, path, dir = [0.55, 0.6, 1], fit = 1.65) {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#ffffff', '#555566', 2.2));
+  const sun = new THREE.DirectionalLight('#ffffff', 2.2);
+  sun.position.set(1, 2, 1.5);
+  scene.add(sun, obj);
+  const b = new THREE.Box3().setFromObject(obj);
+  const size = b.getSize(new THREE.Vector3()).length();
+  const center = b.getCenter(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 80);
+  cam.position.copy(center).add(new THREE.Vector3(...dir).normalize().multiplyScalar(size * fit));
+  cam.lookAt(center);
+  renderer.render(scene, cam);
+  const blob = await new Promise((r) => renderer.domElement.toBlob(r, 'image/png'));
+  scene.remove(obj);
+  await save(path, blob);
+}
+
+// benda dapur: ambil dari models/<id>.glb lalu buang alas warna + papan nama
+const loader = new GLTFLoader();
+async function kitchenItem(id) {
+  const gltf = await loader.loadAsync(`../models/${id}.glb`);
+  const drop = [];
+  gltf.scene.traverse((o) => { if (/^(Alas|Papan[ _]Nama)$/.test(o.name)) drop.push(o); });
+  drop.forEach((o) => o.removeFromParent());
+  gltf.scene.traverse((o) => { if (Math.abs(o.scale.x - 1.5) < 1e-3) o.scale.setScalar(KITCHEN_SCALE); });
+  // benda aslinya diangkat 8 mm di atas alas; turunkan ke lantai
+  const b = new THREE.Box3().setFromObject(gltf.scene);
+  gltf.scene.position.y -= b.min.y;
+  const g = new THREE.Group();
+  g.add(gltf.scene);
+  return g;
+}
+const faceUser = ([x, , z]) => Math.atan2(-x, -z);
+
+async function run() {
+  const models = {};
+  for (const it of KITCHEN_ITEMS) models[it.id] = await kitchenItem(it.id);
+  for (const it of GARAGE_ITEMS) models[it.id] = it.build();
+  for (const [id, m] of Object.entries(models)) {
+    m.name = id;
+    await save(`models/room/${id}.glb`, await glb(m));
+    await thumb(m.clone(), `img/room/thumb-${id}.png`);
+  }
+  const SCENES = [
+    { id: 'ruangan', title: 'Ruang Dapur', shell: () => kitchen(1.6),
+      bounds: [-KX, KX, KZ, 1.6], surfaces: KITCHEN_SURFACES, items: KITCHEN_ITEMS, spots: KITCHEN_SPOTS },
+    { id: 'dapur-garasi', title: 'Dapur & Garasi', shell: () => { const g = new THREE.Group(); g.add(kitchen(0), garage()); return g; },
+      bounds: [-KX, KX, KZ, GZ], surfaces: [...KITCHEN_SURFACES, ...GARAGE_SURFACES],
+      items: [...KITCHEN_ITEMS, ...GARAGE_ITEMS], spots: { ...KITCHEN_SPOTS, ...GARAGE_SPOTS } },
+  ];
+  for (const sc of SCENES) {
+    const shell = sc.shell();
+    shell.name = sc.title;
+    await save(`models/room/shell-${sc.id}.glb`, await glb(shell));
+    const preview = sc.shell();
+    preview.name = sc.title;
+    const items = [];
+    for (const it of sc.items) {
+      const pos = sc.spots[it.id];
+      const rot = faceUser(pos);
+      const m = models[it.id].clone();
+      m.position.set(...pos);
+      m.rotation.y = rot;
+      preview.add(m);
+      items.push({ id: it.id, name: it.name, desc: it.desc, color: it.color, room: it.room,
+        model: `models/room/${it.id}.glb`, thumb: `img/room/thumb-${it.id}.png`,
+        pos: pos.map((v) => +v.toFixed(3)), rot: +rot.toFixed(4) });
+    }
+    await save(`models/room/preview-${sc.id}.glb`, await glb(preview));
+    await thumb(preview, `img/room/thumb-${sc.id}.png`, [0, 1.1, 1], 0.95);
+    await save(`models/scene-${sc.id}.json`, JSON.stringify({
+      id: sc.id, title: sc.title, shell: `models/room/shell-${sc.id}.glb`, preview: `models/room/preview-${sc.id}.glb`,
+      eye: 1.4, bounds: sc.bounds, surfaces: sc.surfaces, items,
+    }, null, 2));
+  }
+  window.buildDone = true;
+}
+run().catch((e) => { log('ERROR ' + e.stack); window.buildError = String(e); });
+</script>
+</body>
+</html>

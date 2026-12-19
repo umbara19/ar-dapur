@@ -356,3 +356,5 @@ html.cam-mode, html.cam-mode body { overflow: hidden; height: 100%; }
 .cam-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1000; background: #000; }
 .xr-canvas { z-index: 1001; }
 .xr-overlay { z-index: 1002; }
+
+footer a { color: var(--text-2, #b8bbc2); text-decoration: underline; text-underline-offset: 3px; }

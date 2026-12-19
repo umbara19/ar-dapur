@@ -21,6 +21,16 @@ disebar di satu ruangan (area ±4,5 × 3,5 m), jarak antar benda sekitar 2 meter
 | Android | WebXR khusus (ar.js): 6 benda terpisah, bisa digeser satu-satu | `models/*.glb` |
 | Laptop | Pratinjau 3D (putar & zoom) + QR untuk membuka website di HP | `models/*.glb` |
 
+## Versi ruangan (link berbeda)
+| Link | Isi |
+|---|---|
+| https://umbara19.github.io/ar-dapur/ruangan/ | **Ruang Dapur**: ruang dapur 3D seukuran asli (lantai keramik, kitchen set, kompor, bak cuci, kulkas, jendela, meja makan) + 6 benda dapur di tempatnya |
+| https://umbara19.github.io/ar-dapur/dapur-garasi/ | **Dapur & Garasi**: dapur di depan, garasi di belakang + 4 benda baru: motor, sepeda, kotak perkakas, tangga lipat |
+
+Saat kamera nyala, kamu berdiri di tengah ruangan 3D (`room.js`). Setiap benda punya label nama dan bisa digeser sendiri
+ke meja/lantai lain, benda lain tetap di tempatnya. iPhone: kamera + sensor gerak. Android: WebXR (ketuk lantai sekali).
+Model ruangan dibuat oleh `tools/build-rooms.html` → `models/room/*.glb`, `models/scene-*.json`, `img/room/*.png`.
+
 ## Cara membuat ulang model
 1. `python tools/server.py`, lalu buka `http://localhost:8082/tools/build.html`.
    Halaman ini membuat model dengan three.js lalu menyimpan `models/*.glb`, `models/products.json`, dan `img/thumb-*.png`.

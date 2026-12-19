@@ -1,0 +1,131 @@
+{
+  "id": "ruangan",
+  "title": "Ruang Dapur",
+  "shell": "models/room/shell-ruangan.glb",
+  "preview": "models/room/preview-ruangan.glb",
+  "eye": 1.4,
+  "bounds": [
+    -3,
+    3,
+    -3.3,
+    1.6
+  ],
+  "surfaces": [
+    {
+      "name": "Meja Dapur",
+      "x0": -2.9,
+      "x1": 1.2,
+      "z0": -3.3,
+      "z1": -2.6799999999999997,
+      "y": 0.9
+    },
+    {
+      "name": "Meja Samping",
+      "x0": 2.38,
+      "x1": 3,
+      "z0": -2.22,
+      "z1": -0.38,
+      "y": 0.9
+    },
+    {
+      "name": "Meja Makan",
+      "x0": -2.3,
+      "x1": -1.1,
+      "z0": -1.3,
+      "z1": -0.5,
+      "y": 0.75
+    }
+  ],
+  "items": [
+    {
+      "id": "rice-cooker",
+      "name": "Rice Cooker",
+      "desc": "Alat menanak nasi otomatis. Tekan tombolnya, nasi matang lalu tetap hangat.",
+      "color": "#7cc4ff",
+      "room": "Dapur",
+      "model": "models/room/rice-cooker.glb",
+      "thumb": "img/room/thumb-rice-cooker.png",
+      "pos": [
+        2.7,
+        0.9,
+        -1.75
+      ],
+      "rot": -0.9957
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "desc": "Menghaluskan buah dan bumbu, atau membuat jus, dengan pisau yang berputar cepat.",
+      "color": "#ffb86b",
+      "room": "Dapur",
+      "model": "models/room/blender.glb",
+      "thumb": "img/room/thumb-blender.png",
+      "pos": [
+        2.7,
+        0.9,
+        -0.9
+      ],
+      "rot": -1.249
+    },
+    {
+      "id": "teko",
+      "name": "Teko",
+      "desc": "Untuk merebus air minum, membuat teh, atau kopi.",
+      "color": "#b9a7ff",
+      "room": "Dapur",
+      "model": "models/room/teko.glb",
+      "thumb": "img/room/thumb-teko.png",
+      "pos": [
+        -1.7,
+        0.75,
+        -0.9
+      ],
+      "rot": 1.0839
+    },
+    {
+      "id": "panci",
+      "name": "Panci",
+      "desc": "Untuk merebus dan memasak sup, sayur, atau mi.",
+      "color": "#ff8f80",
+      "room": "Dapur",
+      "model": "models/room/panci.glb",
+      "thumb": "img/room/thumb-panci.png",
+      "pos": [
+        0.28,
+        0.91,
+        -2.98
+      ],
+      "rot": -0.0937
+    },
+    {
+      "id": "wajan",
+      "name": "Wajan",
+      "desc": "Untuk menggoreng dan menumis, misalnya telur ceplok atau nasi goreng.",
+      "color": "#9ee39a",
+      "room": "Dapur",
+      "model": "models/room/wajan.glb",
+      "thumb": "img/room/thumb-wajan.png",
+      "pos": [
+        0.78,
+        0.91,
+        -2.98
+      ],
+      "rot": -0.256
+    },
+    {
+      "id": "talenan",
+      "name": "Talenan & Pisau",
+      "desc": "Alas untuk memotong sayur, buah, dan daging memakai pisau.",
+      "color": "#ffd76b",
+      "room": "Dapur",
+      "model": "models/room/talenan.glb",
+      "thumb": "img/room/thumb-talenan.png",
+      "pos": [
+        -2.2,
+        0.9,
+        -2.98
+      ],
+      "rot": 0.6359
+    }
+  ]
+}
