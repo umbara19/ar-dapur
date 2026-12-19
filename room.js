@@ -58,6 +58,9 @@ async function buildWorld({ scene: cfg, base, ui }) {
   const sun = new THREE.DirectionalLight('#fff4e0', 1.3);
   sun.position.set(1.5, 4, 2);
   scene.add(sun);
+  const fill = new THREE.DirectionalLight('#fff8ee', 0.9);   // cahaya dari arah sebaliknya, supaya dinding belakang tidak gelap
+  fill.position.set(-1.5, 3, -3);
+  scene.add(fill);
 
   ui.status(`Memuat ${cfg.title.toLowerCase()}…`);
   const loader = new GLTFLoader();

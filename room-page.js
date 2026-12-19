@@ -1,6 +1,6 @@
 // Halaman ruangan (/ruangan/ dan /dapur-garasi/): pratinjau 3D + tombol kamera AR.
 // Data ruangan dibaca dari models/scene-<id>.json (dibuat oleh tools/build-rooms.html).
-import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219c';
+import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219e';
 
 const BASE = '../';
 const body = document.body;
@@ -17,7 +17,11 @@ let canXR = false;
 let canGyro = false;
 
 async function init() {
-  cfg = await (await fetch(`${BASE}models/scene-${body.dataset.scene}.json`)).json();
+  const V = 'v=20261219e';   // nomor versi: HP tidak memakai model lama dari cache
+  cfg = await (await fetch(`${BASE}models/scene-${body.dataset.scene}.json?${V}`)).json();
+  cfg.shell += `?${V}`;
+  cfg.preview += `?${V}`;
+  for (const it of cfg.items) it.model += `?${V}`;
   cfg.hint = body.dataset.hint;
   canXR = await xrSupported();
   canGyro = !canXR && gyroSupported();

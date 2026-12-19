@@ -33,7 +33,8 @@ const H = 2.6;                 // tinggi dinding
 const KX = 3;                  // dinding samping di x = ±3
 const KZ = -3.3;               // dinding depan dapur
 const GZ = 4.2;                // dinding belakang garasi
-const KITCHEN_SCALE = 1.3;     // benda dapur sedikit diperbesar supaya jelas dari tengah ruangan
+const KITCHEN_SCALE = 1.3;
+const BACK = 2.2;               // dinding belakang (berpintu) di belakang penonton     // benda dapur sedikit diperbesar supaya jelas dari tengah ruangan
 
 const mat = (color, { metal = 0, rough = 0.6, opacity = 1, emissive, side = THREE.FrontSide, map } = {}) =>
   new THREE.MeshStandardMaterial({
@@ -72,6 +73,7 @@ function panel(w, h, m, face, name) {
   if (face === '+x') o.rotation.y = Math.PI / 2;
   if (face === '-x') o.rotation.y = -Math.PI / 2;
   if (face === '-z') o.rotation.y = Math.PI;
+  if (face === 'down') o.rotation.x = Math.PI / 2;
   return o;
 }
 function signTex(text, bg, fg) {
@@ -82,6 +84,41 @@ function signTex(text, bg, fg) {
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText(text, w / 2, h / 2 + 8, w - 120);
   });
+}
+
+// plafon (menghadap ke bawah) + dinding belakang dengan lubang pintu di z = zBack.
+// Sisi depan saja, jadi pratinjau dari luar/atas tetap terlihat seperti rumah boneka.
+function roofAndBack(z0, zBack, { ceil, ceilGlow, wall, frame, lamp }) {
+  const g = new THREE.Group();
+  g.name = 'Plafon & Dinding Belakang';
+  const len = zBack - z0;
+  g.add(at(panel(2 * KX, len, mat(ceil, { rough: 0.9, emissive: ceilGlow }), 'down', 'Plafon'), 0, H, (z0 + zBack) / 2));
+  // list plafon
+  const trim = mat('#ffffff', { rough: 0.6 });
+  g.add(block(-KX, KX, H - 0.06, H, z0, z0 + 0.04, trim, 'List Plafon'));
+  g.add(block(-KX, -KX + 0.04, H - 0.06, H, z0, zBack, trim, 'List Plafon'));
+  g.add(block(KX - 0.04, KX, H - 0.06, H, z0, zBack, trim, 'List Plafon'));
+  // lampu downlight bulat
+  for (const [x, z] of lamp) {
+    const d = mesh(new THREE.CircleGeometry(0.11, 32), mat('#fffbea', { emissive: '#fff4cc' }), 'Lampu Plafon');
+    d.rotation.x = Math.PI / 2;
+    g.add(at(d, x, H - 0.005, z));
+    const ring = mesh(new THREE.RingGeometry(0.11, 0.14, 32), mat('#d0d0d0'), 'Bingkai Lampu');
+    ring.rotation.x = Math.PI / 2;
+    g.add(at(ring, x, H - 0.004, z));
+  }
+  // dinding belakang dengan pintu terbuka (lebar 0,9 m, tinggi 2,1 m) di tengah
+  const dw = 0.45, dh = 2.1;
+  const side = KX - dw;
+  g.add(at(panel(side, H, wall, '-z', 'Dinding Belakang'), -(dw + side / 2), H / 2, zBack));
+  g.add(at(panel(side, H, wall, '-z', 'Dinding Belakang'), dw + side / 2, H / 2, zBack));
+  g.add(at(panel(2 * dw, H - dh, wall, '-z', 'Dinding Atas Pintu'), 0, (H + dh) / 2, zBack));
+  g.add(block(-dw - 0.06, -dw, 0, dh + 0.06, zBack - 0.05, zBack + 0.02, frame, 'Kusen Pintu'));
+  g.add(block(dw, dw + 0.06, 0, dh + 0.06, zBack - 0.05, zBack + 0.02, frame, 'Kusen Pintu'));
+  g.add(block(-dw - 0.06, dw + 0.06, dh, dh + 0.06, zBack - 0.05, zBack + 0.02, frame, 'Kusen Pintu'));
+  g.add(block(-KX, -dw - 0.06, 0, 0.08, zBack - 0.015, zBack, mat('#b99a70', { rough: 0.8 }), 'Plint'));
+  g.add(block(dw + 0.06, KX, 0, 0.08, zBack - 0.015, zBack, mat('#b99a70', { rough: 0.8 }), 'Plint'));
+  return g;
 }
 
 // ================= RUANG DAPUR =================
@@ -217,6 +254,8 @@ function kitchen(zEnd) {
   g.add(tube([-1.7, H, -0.9], [-1.7, 1.95, -0.9], 0.006, mat('#222'), 'Kabel Lampu'));
   g.add(at(mesh(new THREE.ConeGeometry(0.18, 0.16, 32, 1, true), dmat('#2f3338'), 'Kap Lampu'), -1.7, 1.88, -0.9));
   g.add(at(mesh(new THREE.SphereGeometry(0.05, 16, 12), mat('#fff6d8', { emissive: '#ffe9a8' }), 'Bohlam'), -1.7, 1.82, -0.9));
+  g.add(roofAndBack(KZ, zEnd, { ceil: '#f6f2ea', ceilGlow: '#a8a398', wall, frame: mat('#8a5a33', { rough: 0.6 }),
+    lamp: [[-0.8, -2.4], [1.3, -2.4], [0.4, -0.4], [1.6, 0.8], [-1.2, 0.9]] }));
   return g;
 }
 const KITCHEN_SURFACES = [
@@ -318,12 +357,14 @@ function garageRoom() {
   g.position.z = G_SHIFT;
   outer.add(g);
   // perpanjang lantai + dinding samping ke belakang penonton
-  const ext = 1.6 - G_SHIFT;
-  const mid = (G_SHIFT + 1.6) / 2;
+  const ext = BACK - G_SHIFT;
+  const mid = (G_SHIFT + BACK) / 2;
   outer.add(at(panel(2 * KX, ext, mat('#9a9c9f', { rough: 0.85 }), 'up', 'Lantai Garasi'), 0, 0, mid));
   const wall = mat('#c9d0d6', { rough: 0.9 });
   outer.add(at(panel(ext, H, wall, '+x', 'Dinding Kiri'), -KX, H / 2, mid));
   outer.add(at(panel(ext, H, wall, '-x', 'Dinding Kanan'), KX, H / 2, mid));
+  outer.add(roofAndBack(KZ, BACK, { ceil: '#e4e7ea', ceilGlow: '#979ba0', wall, frame: mat('#5f666d', { metal: 0.3, rough: 0.5 }),
+    lamp: [[-1.6, 0.6], [1.6, 0.6]] }));
   return outer;
 }
 const GARAGE_ROOM_SURFACES = GARAGE_SURFACES.map((s) => ({ name: s.name, x0: -s.x1, x1: -s.x0, z0: -s.z1 + G_SHIFT, z1: -s.z0 + G_SHIFT, y: s.y }));
@@ -535,10 +576,10 @@ async function run() {
     await thumb(m.clone(), `img/room/thumb-${id}.png`);
   }
   const SCENES = [
-    { id: 'ruangan', title: 'Ruang Dapur', shell: () => kitchen(1.6),
-      bounds: [-KX, KX, KZ, 1.6], surfaces: KITCHEN_SURFACES, items: KITCHEN_ITEMS, spots: KITCHEN_SPOTS },
+    { id: 'ruangan', title: 'Ruang Dapur', shell: () => kitchen(BACK),
+      bounds: [-KX, KX, KZ, BACK], surfaces: KITCHEN_SURFACES, items: KITCHEN_ITEMS, spots: KITCHEN_SPOTS },
     { id: 'garasi', title: 'Ruang Garasi', shell: garageRoom,
-      bounds: [-KX, KX, KZ, 1.6], surfaces: GARAGE_ROOM_SURFACES, items: GARAGE_ITEMS,
+      bounds: [-KX, KX, KZ, BACK], surfaces: GARAGE_ROOM_SURFACES, items: GARAGE_ITEMS,
       spots: Object.fromEntries(Object.entries(GARAGE_SPOTS).map(([k, v]) => [k, gp(v)])) },
   ];
   for (const sc of SCENES) {
