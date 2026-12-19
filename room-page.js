@@ -1,6 +1,6 @@
 // Halaman ruangan (/ruangan/ dan /dapur-garasi/): pratinjau 3D + tombol kamera AR.
 // Data ruangan dibaca dari models/scene-<id>.json (dibuat oleh tools/build-rooms.html).
-import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js';
+import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219b';
 
 const BASE = '../';
 const body = document.body;

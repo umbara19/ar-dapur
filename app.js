@@ -3,8 +3,8 @@
 // Android (WebXR): mode khusus di ar.js, tiap benda bisa digeser sendiri-sendiri.
 // iPhone: mode kamera + sensor gerak di gyro.js (tiap benda juga bisa digeser sendiri).
 // Satu benda: AR Quick Look (.usdz) · benda tunggal: Scene Viewer / WebXR (.glb)
-import { xrSupported, startXR } from './ar.js';
-import { gyroSupported, startGyro } from './gyro.js';
+import { xrSupported, startXR } from './ar.js?v=20261219b';
+import { gyroSupported, startGyro } from './gyro.js?v=20261219b';
 
 const viewer = document.getElementById('viewer');
 const picker = document.getElementById('picker');
