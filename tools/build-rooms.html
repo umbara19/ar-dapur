@@ -16,7 +16,7 @@
 <script type="module">
 // Membuat 2 tata ruang seukuran asli (satuan meter, penonton berdiri di titik 0,0, "depan" = -z):
 //  - scene-ruangan      : ruang dapur (3 dinding, lantai keramik, kitchen set, kulkas, meja makan) + 6 benda dapur
-//  - scene-dapur-garasi : ruang dapur di depan + garasi di belakang (4 benda baru: motor, sepeda, kotak perkakas, tangga)
+//  - scene-garasi      : ruang garasi saja (pintu garasi di depan) + 4 benda: motor, sepeda, kotak perkakas, tangga lipat
 // File yang disimpan:
 //  models/room/shell-<scene>.glb    ruangan saja (benda dimuat terpisah supaya bisa digeser satu-satu)
 //  models/room/preview-<scene>.glb  ruangan + semua benda (untuk pratinjau 3D di halaman)
@@ -234,7 +234,7 @@ const KITCHEN_SPOTS = {
 };
 
 // ================= GARASI =================
-function garage() {
+function garage(divider = true) {
   const g = new THREE.Group();
   g.name = 'Garasi';
   const len = GZ;
@@ -260,7 +260,7 @@ function garage() {
   g.add(at(panel(len, H, wall, '+x', 'Dinding Kiri'), -KX, H / 2, len / 2));
   g.add(at(panel(len, H, wall, '-x', 'Dinding Kanan'), KX, H / 2, len / 2));
   // garis pembatas dapur–garasi di lantai
-  g.add(block(-KX, KX, 0, 0.012, -0.04, 0.04, mat('#6b5a45'), 'Batas Ruangan'));
+  if (divider) g.add(block(-KX, KX, 0, 0.012, -0.04, 0.04, mat('#6b5a45'), 'Batas Ruangan'));
   // pintu garasi (rolling door)
   const roll = canvasTex(512, 512, (x, w, h) => {
     for (let j = 0; j < h; j += 16) {
@@ -307,6 +307,26 @@ function garage() {
   return g;
 }
 const GARAGE_SURFACES = [{ name: 'Meja Kerja', x0: 2.35, x1: 3.0, z0: 1.0, z1: 2.6, y: 0.9 }];
+// Garasi berdiri sendiri: garasi di atas diputar 180° lalu digeser, supaya pintu garasi ada di depan
+// penonton (z = -3,3) dan ujung belakangnya terbuka (z = +1,6), sama seperti ruang dapur.
+const G_SHIFT = KZ + GZ;   // 0,9
+const gp = ([x, y, z]) => [-x, y, -z + G_SHIFT];
+function garageRoom() {
+  const outer = new THREE.Group();
+  const g = garage(false);
+  g.rotation.y = Math.PI;
+  g.position.z = G_SHIFT;
+  outer.add(g);
+  // perpanjang lantai + dinding samping ke belakang penonton
+  const ext = 1.6 - G_SHIFT;
+  const mid = (G_SHIFT + 1.6) / 2;
+  outer.add(at(panel(2 * KX, ext, mat('#9a9c9f', { rough: 0.85 }), 'up', 'Lantai Garasi'), 0, 0, mid));
+  const wall = mat('#c9d0d6', { rough: 0.9 });
+  outer.add(at(panel(ext, H, wall, '+x', 'Dinding Kiri'), -KX, H / 2, mid));
+  outer.add(at(panel(ext, H, wall, '-x', 'Dinding Kanan'), KX, H / 2, mid));
+  return outer;
+}
+const GARAGE_ROOM_SURFACES = GARAGE_SURFACES.map((s) => ({ name: s.name, x0: -s.x1, x1: -s.x0, z0: -s.z1 + G_SHIFT, z1: -s.z0 + G_SHIFT, y: s.y }));
 const GARAGE_SPOTS = {
   'motor': [-1.25, 0, 2.55],
   'sepeda': [1.0, 0, 3.45],
@@ -517,9 +537,9 @@ async function run() {
   const SCENES = [
     { id: 'ruangan', title: 'Ruang Dapur', shell: () => kitchen(1.6),
       bounds: [-KX, KX, KZ, 1.6], surfaces: KITCHEN_SURFACES, items: KITCHEN_ITEMS, spots: KITCHEN_SPOTS },
-    { id: 'dapur-garasi', title: 'Dapur & Garasi', shell: () => { const g = new THREE.Group(); g.add(kitchen(0), garage()); return g; },
-      bounds: [-KX, KX, KZ, GZ], surfaces: [...KITCHEN_SURFACES, ...GARAGE_SURFACES],
-      items: [...KITCHEN_ITEMS, ...GARAGE_ITEMS], spots: { ...KITCHEN_SPOTS, ...GARAGE_SPOTS } },
+    { id: 'garasi', title: 'Ruang Garasi', shell: garageRoom,
+      bounds: [-KX, KX, KZ, 1.6], surfaces: GARAGE_ROOM_SURFACES, items: GARAGE_ITEMS,
+      spots: Object.fromEntries(Object.entries(GARAGE_SPOTS).map(([k, v]) => [k, gp(v)])) },
   ];
   for (const sc of SCENES) {
     const shell = sc.shell();

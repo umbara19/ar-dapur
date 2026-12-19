@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0b0d">
-  <meta name="description" content="Buka kamera HP lalu kamu berdiri di antara ruang dapur (6 benda) dan garasi (motor, sepeda, kotak perkakas, tangga lipat). Tanpa QR, tanpa aplikasi.">
-  <title>Dapur &amp; Garasi AR · 2 ruangan + 10 benda</title>
+  <meta name="description" content="Buka kamera HP Android lalu kamu berdiri di dalam garasi 3D: motor, sepeda, kotak perkakas, dan tangga lipat. Tanpa QR, tanpa aplikasi.">
+  <title>Ruang Garasi AR · ruangan + 4 benda garasi</title>
   <link rel="stylesheet" href="../style.css">
   <script type="importmap">
   { "imports": {
@@ -14,24 +14,24 @@
   </script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
 </head>
-<body data-scene="dapur-garasi" data-color="#7cc4ff"
-  data-hint="Dapur ada di depanmu, garasi di belakangmu: putar badan untuk melihatnya. Sentuh satu benda lalu geser untuk memindahkannya"
-  data-desc="Dua ruangan seukuran asli yang bersebelahan. Di depan: ruang dapur dengan 6 benda dapur. Di belakang: garasi berlantai beton dengan pintu garasi, meja kerja, rak besi, dan 4 benda baru: motor, sepeda, kotak perkakas, dan tangga lipat. Buka kamera, lalu kamu berdiri tepat di batas dapur dan garasi.">
+<body data-scene="garasi" data-color="#7cc4ff"
+  data-hint="Lihat sekeliling garasi. Sentuh satu benda lalu geser untuk memindahkannya"
+  data-desc="Ruang garasi seukuran asli: lantai beton dengan garis parkir, pintu garasi (rolling door), meja kerja dengan papan perkakas, rak besi berisi kardus dan kaleng cat, serta lampu neon. Ada 4 benda: motor, sepeda, kotak perkakas, dan tangga lipat. Buka kamera, lalu kamu seperti berdiri di tengah garasi ini.">
   <header class="bar">
     <div class="bar-inner">
       <span class="logo" aria-hidden="true"></span>
       <div class="bar-title">
-        <strong>Dapur &amp; Garasi AR</strong>
-        <span>2 ruangan 3D + 10 benda · tanpa QR</span>
+        <strong>Ruang Garasi AR</strong>
+        <span>Ruangan garasi 3D + 4 benda · untuk Android</span>
       </div>
     </div>
   </header>
 
   <main>
-    <section class="stage" aria-label="Pratinjau 3D dapur dan garasi">
+    <section class="stage" aria-label="Pratinjau 3D ruang garasi">
       <model-viewer
         id="viewer"
-        alt="Model 3D dapur dan garasi"
+        alt="Model 3D ruang garasi"
         camera-controls
         touch-action="pan-y"
         shadow-intensity="0.6"
@@ -44,14 +44,14 @@
       </model-viewer>
       <button class="ar-button" id="xrBtn" type="button" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 3.5 7.25v9.5L12 21.5l8.5-4.75v-9.5L12 2.5Zm0 2.29 6.2 3.46L12 11.7 5.8 8.25 12 4.79ZM5.5 9.97l5.5 3.07v6.14l-5.5-3.07V9.97Zm7.5 9.21v-6.14l5.5-3.07v6.14L13 19.18Z"/></svg>
-        Buka kamera: masuk ke dapur &amp; garasi
+        Buka kamera: masuk ke garasi
       </button>
       <p class="stage-hint" id="stageHint">Seret untuk memutar · cubit / scroll untuk zoom</p>
     </section>
 
     <section class="details" aria-live="polite">
       <p class="eyebrow" id="eyebrow">Seluruh ruangan</p>
-      <h1 id="name">Dapur &amp; Garasi</h1>
+      <h1 id="name">Ruang Garasi</h1>
       <p class="tagline" id="desc"></p>
     </section>
 
@@ -60,24 +60,24 @@
     </nav>
 
     <section class="how">
-      <h2>Cara masuk ke dapur &amp; garasi</h2>
+      <h2>Cara masuk ke ruang garasi (Android)</h2>
       <ol>
-        <li><span class="num">1</span><div><strong>Ketuk “Buka kamera: masuk ke dapur &amp; garasi”</strong><p>Izinkan kamera dan sensor gerak (Motion &amp; Orientation). Tanpa QR dan tanpa install aplikasi.</p></div></li>
-        <li><span class="num">2</span><div><strong>Pegang HP setinggi dada</strong><p>Kamu berdiri di batas dua ruangan. Di depan: dapur (kitchen set, kulkas, meja makan). Balik badan ke belakang: garasi dengan motor, sepeda, meja kerja, dan tangga lipat. (Di Android: arahkan ke lantai lalu ketuk layar sekali.)</p></div></li>
-        <li><span class="num">3</span><div><strong>Geser bendanya</strong><p>Setiap benda punya label nama. Sentuh satu benda lalu geser jarimu: benda itu pindah ke meja, meja kerja, atau lantai yang kamu tunjuk, benda lain tetap di tempatnya.</p></div></li>
+        <li><span class="num">1</span><div><strong>Buka di Chrome Android, ketuk “Buka kamera: masuk ke garasi”</strong><p>Izinkan kamera. Tanpa QR dan tanpa install aplikasi (butuh Google Play Services for AR, biasanya sudah ada).</p></div></li>
+        <li><span class="num">2</span><div><strong>Arahkan kamera ke lantai lalu ketuk layar sekali</strong><p>Garasi 3D muncul mengelilingimu: pintu garasi di depan, motor di kanan, sepeda di kiri, meja kerja di dinding kiri, tangga lipat di kanan. Di Android kamu bisa berjalan mendekati bendanya.</p></div></li>
+        <li><span class="num">3</span><div><strong>Geser bendanya</strong><p>Setiap benda punya label nama. Sentuh satu benda lalu geser jarimu: benda itu pindah ke meja kerja atau lantai yang kamu tunjuk, benda lain tetap di tempatnya.</p></div></li>
       </ol>
     </section>
 
     <section class="desktop-only" id="openOnPhone" hidden>
-      <img src="../img/room/qr-dapur-garasi.png" alt="QR untuk membuka halaman ini di HP" width="132" height="132">
+      <img src="../img/room/qr-garasi.png" alt="QR untuk membuka halaman ini di HP" width="132" height="132">
       <div>
         <h2>Buka di HP untuk mode kamera</h2>
-        <p>QR ini cuma untuk membuka website dari laptop. Mode AR-nya sendiri tidak perlu QR. Di laptop, kedua ruangan tetap bisa diputar dan diperbesar.</p>
+        <p>QR ini cuma untuk membuka website dari laptop. Mode AR-nya sendiri tidak perlu QR. Di laptop, garasi tetap bisa diputar dan diperbesar.</p>
       </div>
     </section>
   </main>
 
-  <footer>Versi lain: <a href="../">6 benda dapur</a> · <a href="../ruangan/">Ruang Dapur</a></footer>
+  <footer>Model 3D dibuat sederhana untuk tugas kuliah.</footer>
 
   <div id="xrOverlay" class="xr-overlay" hidden>
     <div class="xr-top">

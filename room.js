@@ -153,9 +153,12 @@ function makePicker({ cfg, world, objs, ui }) {
 
 // ---------------- iPhone: kamera + sensor orientasi ----------------
 export async function startRoomGyro({ scene: cfg, base, ui }) {
+  // iPhone: izin sensor gerak harus diminta langsung dari ketukan tombol. Kalau ditolak (atau dulu
+  // pernah ditolak, Safari mengingatnya), kamera tetap jalan: ruangan diputar dengan menggeser layar.
+  let permission = 'granted';
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-    const res = await DeviceOrientationEvent.requestPermission();
-    if (res !== 'granted') throw new Error('Izin sensor gerak ditolak');
+    try { permission = await DeviceOrientationEvent.requestPermission(); }
+    catch { permission = 'denied'; }
   }
   ui.status('Membuka kamera…');
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -206,6 +209,15 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   let zeroNext = true;
   let gotSensor = false;
   let warned = false;
+  // mode geser layar (tanpa sensor): yaw/pitch dari jari
+  let yaw = 0, pitch = -0.12;
+  const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const setLook = () => { lookEuler.set(pitch, yaw, 0); target.setFromEuler(lookEuler); };
+  setLook();
+  camera.quaternion.copy(target);
+  const SWIPE_HINT = permission === 'granted'
+    ? 'Sensor gerak tidak terbaca. Geser layar dengan jari untuk melihat sekeliling, sentuh benda lalu geser untuk memindahkannya.'
+    : 'Izin sensor gerak ditolak, jadi pakai mode geser: geser layar untuk melihat sekeliling, sentuh benda lalu geser untuk memindahkannya. (Supaya bisa ikut gerakan HP: tutup Safari sepenuhnya, buka lagi, lalu ketuk “Izinkan”.)';
   const screenAngle = () => THREE.MathUtils.degToRad(screen.orientation?.angle ?? window.orientation ?? 0);
   function onOrient(e) {
     if (e.alpha == null) return;
@@ -227,20 +239,29 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   const ray = new THREE.Raycaster();
   const ndc = (e) => new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   let dragging = null;
+  let looking = null;
   const el = renderer.domElement;
   const onDown = (e) => {
     ray.setFromCamera(ndc(e), camera);
     const obj = picker.pick(ray);
     if (obj) picker.choose(obj, idle);
     dragging = obj;
-    if (obj) el.setPointerCapture(e.pointerId);
+    looking = !obj && !gotSensor ? { x: e.clientX, y: e.clientY, yaw, pitch } : null;
+    if (obj || looking) el.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e) => {
+    if (looking) {
+      const k = 1.1 * camera.fov * Math.PI / 180 / window.innerHeight;   // ±1 layar = ±1 sudut pandang
+      yaw = looking.yaw + (e.clientX - looking.x) * k;
+      pitch = THREE.MathUtils.clamp(looking.pitch + (e.clientY - looking.y) * k, -1.3, 1.3);
+      setLook();
+      return;
+    }
     if (!dragging) return;
     ray.setFromCamera(ndc(e), camera);
     picker.dragTo(dragging, ray);
   };
-  const onUp = () => { dragging = null; };
+  const onUp = () => { dragging = null; looking = null; };
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
@@ -253,10 +274,17 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   window.addEventListener('resize', onResize);
 
   ui.onChoose = (id) => picker.choose(objs.find((o) => o.userData.item.id === id) || null, idle);
-  ui.onReset = () => { placeItems(); zeroNext = true; picker.choose(null, idle); ui.placed(); };
+  ui.onReset = () => {
+    placeItems(); zeroNext = true; yaw = 0; pitch = -0.12;
+    if (!gotSensor) setLook();
+    picker.choose(null, idle); ui.placed();
+    if (warned) ui.status(SWIPE_HINT);
+  };
   ui.placed();
   picker.choose(null, idle);
-  setTimeout(() => { if (!gotSensor) { warned = true; ui.status('Sensor gerak tidak terbaca. Benda tetap bisa digeser, tapi ruangan tidak mengikuti gerakan HP.'); } }, 2500);
+  const warn = () => { if (!gotSensor) { warned = true; ui.status(SWIPE_HINT); } };
+  if (permission !== 'granted') warn();
+  else setTimeout(warn, 2500);
 
   let running = true;
   return new Promise((resolve) => {

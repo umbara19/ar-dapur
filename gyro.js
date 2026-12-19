@@ -27,9 +27,12 @@ export function gyroSupported() {
 
 export async function startGyro({ items, overlay, ui }) {
   // izin sensor harus diminta langsung dari ketukan tombol (aturan iOS)
+  // kalau izin ditolak (atau dulu pernah ditolak, Safari mengingatnya), kamera tetap jalan:
+  // pandangan diputar dengan menggeser layar
+  let permission = 'granted';
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-    const res = await DeviceOrientationEvent.requestPermission();
-    if (res !== 'granted') throw new Error('Izin sensor gerak ditolak');
+    try { permission = await DeviceOrientationEvent.requestPermission(); }
+    catch { permission = 'denied'; }
   }
   ui.status('Membuka kamera…');
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -108,11 +111,21 @@ export async function startGyro({ items, overlay, ui }) {
   const headingFix = new THREE.Quaternion();
   let zeroNext = true;
   let gotSensor = false;
+  let warned = false;
+  let yaw = 0, pitch = -0.35;
+  const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const setLook = () => { lookEuler.set(pitch, yaw, 0); target.setFromEuler(lookEuler); };
+  setLook();
+  camera.quaternion.copy(target);
+  const SWIPE_HINT = permission === 'granted'
+    ? 'Sensor gerak tidak terbaca. Geser layar dengan jari untuk melihat sekeliling, sentuh benda lalu geser untuk memindahkannya.'
+    : 'Izin sensor gerak ditolak, jadi pakai mode geser: geser layar untuk melihat sekeliling, sentuh benda lalu geser untuk memindahkannya. (Supaya bisa ikut gerakan HP: tutup Safari sepenuhnya, buka lagi, lalu ketuk “Izinkan”.)';
   const screenAngle = () => THREE.MathUtils.degToRad(screen.orientation?.angle ?? window.orientation ?? 0);
 
   function onOrient(e) {
     if (e.alpha == null) return;
     gotSensor = true;
+    if (warned) { warned = false; choose(selected); }
     const D = THREE.MathUtils.degToRad;
     euler.set(D(e.beta), D(e.alpha), -D(e.gamma), 'YXZ');
     const q = new THREE.Quaternion().setFromEuler(euler).multiply(q1).multiply(q0.setFromAxisAngle(zee, -screenAngle()));
@@ -157,10 +170,21 @@ export async function startGyro({ items, overlay, ui }) {
     const hit = ray.intersectObjects(hitMeshes, false)[0];
     if (hit) choose(hit.object.userData.owner);
     dragging = hit ? selected : null;                 // geser hanya kalau menyentuh benda
-    if (dragging) el.setPointerCapture(e.pointerId);
+    looking = !hit && !gotSensor ? { x: e.clientX, y: e.clientY, yaw, pitch } : null;   // tanpa sensor: geser = lihat sekeliling
+    if (dragging || looking) el.setPointerCapture?.(e.pointerId);
   };
-  const onMove = (e) => { if (dragging) moveTo(dragging, e); };
-  const onUp = () => { dragging = null; };
+  let looking = null;
+  const onMove = (e) => {
+    if (looking) {
+      const k = 1.1 * camera.fov * Math.PI / 180 / window.innerHeight;
+      yaw = looking.yaw + (e.clientX - looking.x) * k;
+      pitch = THREE.MathUtils.clamp(looking.pitch + (e.clientY - looking.y) * k, -1.3, 1.3);
+      setLook();
+      return;
+    }
+    if (dragging) moveTo(dragging, e);
+  };
+  const onUp = () => { dragging = null; looking = null; };
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
@@ -175,10 +199,17 @@ export async function startGyro({ items, overlay, ui }) {
 
   let running = true;
   ui.onChoose = (id) => choose(objs.find((o) => o.userData.item.id === id) || null);
-  ui.onReset = () => { placeAll(); zeroNext = true; choose(null); ui.placed(); };
+  ui.onReset = () => {
+    placeAll(); zeroNext = true; yaw = 0; pitch = -0.35;
+    if (!gotSensor) setLook();
+    choose(null); ui.placed();
+    if (warned) ui.status(SWIPE_HINT);
+  };
   ui.placed();
   choose(null);
-  setTimeout(() => { if (!gotSensor) ui.status('Sensor gerak tidak terbaca. Benda tetap bisa digeser, tapi tidak mengikuti gerakan HP.'); }, 2500);
+  const warn = () => { if (!gotSensor) { warned = true; ui.status(SWIPE_HINT); } };
+  if (permission !== 'granted') warn();
+  else setTimeout(warn, 2500);
 
   return new Promise((resolve) => {
     ui.onExit = () => {
