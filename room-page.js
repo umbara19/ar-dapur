@@ -1,6 +1,6 @@
 // Halaman ruangan (/ruangan/ dan /dapur-garasi/): pratinjau 3D + tombol kamera AR.
 // Data ruangan dibaca dari models/scene-<id>.json (dibuat oleh tools/build-rooms.html).
-import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219e';
+import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219f';
 
 const BASE = '../';
 const body = document.body;
@@ -17,13 +17,15 @@ let canXR = false;
 let canGyro = false;
 
 async function init() {
-  const V = 'v=20261219e';   // nomor versi: HP tidak memakai model lama dari cache
+  const V = 'v=20261219f';   // nomor versi: HP tidak memakai model lama dari cache
   cfg = await (await fetch(`${BASE}models/scene-${body.dataset.scene}.json?${V}`)).json();
   cfg.shell += `?${V}`;
   cfg.preview += `?${V}`;
   for (const it of cfg.items) it.model += `?${V}`;
   cfg.hint = body.dataset.hint;
-  canXR = await xrSupported();
+  // Mode kamera + sensor gerak untuk semua HP (iPhone & Android): tidak perlu install apa pun.
+  // WebXR (butuh Google Play Services for AR) hanya kalau link diberi ?mode=xr
+  canXR = new URLSearchParams(location.search).get('mode') === 'xr' && await xrSupported();
   canGyro = !canXR && gyroSupported();
 
   const whole = {

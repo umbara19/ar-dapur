@@ -3,8 +3,8 @@
 // Android (WebXR): mode khusus di ar.js, tiap benda bisa digeser sendiri-sendiri.
 // iPhone: mode kamera + sensor gerak di gyro.js (tiap benda juga bisa digeser sendiri).
 // Satu benda: AR Quick Look (.usdz) · benda tunggal: Scene Viewer / WebXR (.glb)
-import { xrSupported, startXR } from './ar.js?v=20261219c';
-import { gyroSupported, startGyro } from './gyro.js?v=20261219c';
+import { xrSupported, startXR } from './ar.js?v=20261219f';
+import { gyroSupported, startGyro } from './gyro.js?v=20261219f';
 
 const viewer = document.getElementById('viewer');
 const picker = document.getElementById('picker');
@@ -30,7 +30,9 @@ async function init() {
   const data = await (await fetch('models/products.json')).json();
   items = [ALL, ...data.items];
   spots = data.spots;
-  canXR = await xrSupported();
+  // Mode kamera + sensor gerak untuk semua HP (iPhone & Android): tidak perlu install apa pun.
+  // WebXR (butuh Google Play Services for AR) hanya kalau link diberi ?mode=xr
+  canXR = new URLSearchParams(location.search).get('mode') === 'xr' && await xrSupported();
   canGyro = !canXR && gyroSupported();
 
   for (const it of items) {
