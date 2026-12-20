@@ -154,6 +154,92 @@ function makePicker({ cfg, world, objs, ui }) {
   return { choose, pick, dragTo, get selected() { return selected; } };
 }
 
+// ---------------- deteksi langkah (tanpa aplikasi) ----------------
+// HP tidak bisa tahu posisinya sendiri lewat browser, jadi gerakan jalan diperkirakan dari sensor:
+//  - setiap hentakan langkah (puncak percepatan) = maju 55 cm
+//  - arah langkah (maju / mundur / kiri / kanan) dibaca dari dorongan awal saat mulai berjalan,
+//    lalu dipakai terus selama kamu terus melangkah (berhenti > 1,2 detik = arah dibaca ulang)
+//  - langkah pertama baru dihitung kalau disusul langkah kedua, supaya HP yang sekadar digoyang tidak dianggap jalan
+function makeWalker({ cfg, camera, onStep }) {
+  const [x0, x1, z0, z1] = cfg.bounds;
+  const STEP = 0.55;
+  const goal = new THREE.Vector3(camera.position.x, camera.position.y, camera.position.z);
+  const vel = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+  let g = 9.81, sig = 0, armed = true, lastT = 0, lastStep = -1e9, walkDir = null, pending = null, upAvg = 0;
+  const dirVec = (kind) => {
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    f.y = 0;
+    if (f.lengthSq() < 1e-4) return null;
+    f.normalize();
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    return kind === 'maju' ? f : kind === 'mundur' ? f.negate() : kind === 'ke kanan' ? r : r.negate();
+  };
+  const move = (kind, n) => {
+    const d = dirVec(kind);
+    if (!d) return;
+    goal.addScaledVector(d, STEP * n);
+    goal.x = THREE.MathUtils.clamp(goal.x, x0 + 0.35, x1 - 0.35);
+    goal.z = THREE.MathUtils.clamp(goal.z, z0 + 0.35, z1 - 0.35);
+    onStep?.(kind);
+  };
+  const readDir = () => {
+    const f = dirVec('maju');
+    if (!f || vel.length() < 0.08) return 'maju';
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    const a = vel.dot(f), b = vel.dot(r);
+    if (Math.abs(b) > Math.abs(a) * 1.2) return b > 0 ? 'ke kanan' : 'ke kiri';
+    return a < 0 ? 'mundur' : 'maju';
+  };
+  const onStepPeak = (t) => {
+    if (t - lastStep > 1200) {          // mulai berjalan lagi: baca arah, tunggu langkah kedua
+      pending = { t, dir: readDir() };
+      lastStep = t;
+      return;
+    }
+    if (pending) {                      // langkah kedua: hitung keduanya
+      walkDir = pending.dir;
+      pending = null;
+      move(walkDir, 2);
+    } else if (walkDir) move(walkDir, 1);
+    lastStep = t;
+  };
+  const onMotion = (e) => {
+    const ag = e.accelerationIncludingGravity;
+    if (!ag || ag.x == null) return;
+    const t = performance.now();
+    const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0.016;
+    lastT = t;
+    const m = Math.hypot(ag.x, ag.y, ag.z);
+    g += (m - g) * 0.02;               // rata-rata pelan = gravitasi
+    sig += ((m - g) - sig) * 0.4;      // sinyal hentakan langkah
+    const a = e.acceleration;
+    if (a && a.x != null) {
+      // iPhone dan Android memakai tanda (+/-) yang berlawanan. Gravitasi seharusnya terbaca "ke atas"
+      // di dunia; kalau terbaca ke bawah, semua tanda dibalik.
+      tmp.set(ag.x - a.x, ag.y - a.y, ag.z - a.z).applyQuaternion(camera.quaternion);
+      upAvg += (Math.sign(tmp.y) - upAvg) * (upAvg === 0 ? 1 : 0.1);
+      const sgn = upAvg < 0 ? -1 : 1;
+      // percepatan tanpa gravitasi → arah dunia (sumbu HP = sumbu kamera)
+      tmp.set(a.x * sgn, a.y * sgn, a.z * sgn).applyQuaternion(camera.quaternion);
+      tmp.y = 0;
+      vel.multiplyScalar(Math.exp(-dt / 0.5)).addScaledVector(tmp, dt);
+    }
+    if (armed && sig > 1.2 && t - lastStep > 280) { armed = false; onStepPeak(t); }
+    else if (!armed && sig < 0.35) armed = true;
+    if (pending && t - pending.t > 1200) pending = null;   // cuma sekali goyang: bukan jalan
+  };
+  return {
+    onMotion,
+    goal,
+    update(cam) {
+      cam.position.x += (goal.x - cam.position.x) * 0.12;
+      cam.position.z += (goal.z - cam.position.z) * 0.12;
+    },
+    reset() { goal.set(0, cfg.eye ?? 1.4, 0); camera.position.copy(goal); walkDir = null; pending = null; vel.set(0, 0, 0); },
+  };
+}
+
 // ---------------- iPhone: kamera + sensor orientasi ----------------
 export async function startRoomGyro({ scene: cfg, base, ui }) {
   // iPhone: izin sensor gerak harus diminta langsung dari ketukan tombol. Kalau ditolak (atau dulu
@@ -162,6 +248,10 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
     try { permission = await DeviceOrientationEvent.requestPermission(); }
     catch { permission = 'denied'; }
+  }
+  // sensor percepatan untuk mendeteksi langkah (iPhone memintanya di popup yang sama)
+  if (cfg.walk && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    try { await DeviceMotionEvent.requestPermission(); } catch { /* tetap jalan tanpa langkah */ }
   }
   ui.status('Membuka kamera…');
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -239,12 +329,43 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   }
   window.addEventListener('deviceorientation', onOrient);
 
+  // jalan sungguhan: tiap langkah kaki yang terbaca sensor, kamera ikut maju/mundur/ke samping di ruangan
+  const idleText = () => cfg.hint;
+  let stepTimer = 0;
+  const walker = cfg.walk ? makeWalker({ cfg, camera, onStep: (dir) => {
+    ui.status(`Kamu berjalan ${dir}`);
+    clearTimeout(stepTimer);
+    stepTimer = setTimeout(() => { if (!warned) picker.choose(picker.selected, idleText()); }, 1400);
+  } }) : null;
+  if (walker) window.addEventListener('devicemotion', walker.onMotion);
+  ui.walker = walker;   // untuk pengecekan saat tes
+
   const ray = new THREE.Raycaster();
   const ndc = (e) => new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   let dragging = null;
   let looking = null;
   const el = renderer.domElement;
+  // cubit dua jari = zoom (ubah sudut pandang kamera)
+  const touches = new Map();
+  let pinch = null;
+  const pinchDist = () => { const [p, q] = [...touches.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
+  const onDownZoom = (e) => {
+    if (!cfg.walk) return false;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { dragging = null; looking = null; pinch = { d: pinchDist(), fov: camera.fov }; return true; }
+    return touches.size > 2;
+  };
+  const onMoveZoom = (e) => {
+    if (!touches.has(e.pointerId)) return false;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pinch || touches.size < 2) return false;
+    camera.fov = THREE.MathUtils.clamp(pinch.fov * pinch.d / Math.max(20, pinchDist()), 22, 80);
+    camera.updateProjectionMatrix();
+    return true;
+  };
+  const onUpZoom = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
   const onDown = (e) => {
+    if (onDownZoom(e)) return;
     ray.setFromCamera(ndc(e), camera);
     const obj = picker.pick(ray);
     if (obj) picker.choose(obj, idle);
@@ -253,6 +374,8 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
     if (obj || looking) el.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e) => {
+    if (onMoveZoom(e)) return;
+    if (pinch) return;
     if (looking) {
       const k = 1.1 * camera.fov * Math.PI / 180 / window.innerHeight;   // ±1 layar = ±1 sudut pandang
       yaw = looking.yaw + (e.clientX - looking.x) * k;
@@ -264,7 +387,7 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
     ray.setFromCamera(ndc(e), camera);
     picker.dragTo(dragging, ray);
   };
-  const onUp = () => { dragging = null; looking = null; };
+  const onUp = (e) => { onUpZoom(e); dragging = null; looking = null; };
   el.addEventListener('pointerdown', onDown);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
@@ -279,6 +402,7 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
   ui.onChoose = (id) => picker.choose(objs.find((o) => o.userData.item.id === id) || null, idle);
   ui.onReset = () => {
     placeItems(); zeroNext = true; yaw = 0; pitch = -0.12;
+    walker?.reset(); camera.fov = 65; camera.updateProjectionMatrix();
     if (!gotSensor) setLook();
     picker.choose(null, idle); ui.placed();
     if (warned) ui.status(SWIPE_HINT);
@@ -306,6 +430,8 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
       showSensorBtn(false);
       window.removeEventListener('deviceorientation', onOrient);
       window.removeEventListener('resize', onResize);
+      if (walker) window.removeEventListener('devicemotion', walker.onMotion);
+      clearTimeout(stepTimer);
       stream.getTracks().forEach((t) => t.stop());
       renderer.dispose();
       pmrem.dispose();
@@ -317,6 +443,7 @@ export async function startRoomGyro({ scene: cfg, base, ui }) {
     const loop = () => {
       if (!running) return;
       camera.quaternion.slerp(target, 0.35);
+      if (walker) walker.update(camera);
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
     };

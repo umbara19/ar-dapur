@@ -1,6 +1,6 @@
 // Halaman ruangan (/ruangan/ dan /dapur-garasi/): pratinjau 3D + tombol kamera AR.
 // Data ruangan dibaca dari models/scene-<id>.json (dibuat oleh tools/build-rooms.html).
-import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261219f';
+import { xrSupported, gyroSupported, startRoomXR, startRoomGyro } from './room.js?v=20261221a';
 
 const BASE = '../';
 const body = document.body;
@@ -23,6 +23,7 @@ async function init() {
   cfg.preview += `?${V}`;
   for (const it of cfg.items) it.model += `?${V}`;
   cfg.hint = body.dataset.hint;
+  cfg.walk = body.dataset.walk === '1';   // jalan sungguhan + cubit zoom (sekarang hanya ruang dapur)
   // Mode kamera + sensor gerak untuk semua HP (iPhone & Android): tidak perlu install apa pun.
   // WebXR (butuh Google Play Services for AR) hanya kalau link diberi ?mode=xr
   canXR = new URLSearchParams(location.search).get('mode') === 'xr' && await xrSupported();
